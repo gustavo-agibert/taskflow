@@ -1,0 +1,20 @@
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+*.key
+
+# Logs & temp
+*.log
+tmp/
+coverage/
+
+# Node
+node_modules/
+dist/
