@@ -110,4 +110,41 @@ describe('updateTaskLists', () => {
     expect(ids(cache, allManual)).toEqual(['1'])
     expect(ids(cache, priority)).toBeNull()
   })
+
+  it('refetches searched lists on create (the server decides what matches)', () => {
+    const searched = { status: 'ALL', search: 'milk', sort: 'NEWEST' }
+    const cache = seed(searched, ['1'])
+    const ref = cache.writeFragment({
+      fragment: gql`
+        fragment S on Task {
+          id
+          completed
+        }
+      `,
+      data: task('2'),
+    })!
+
+    updateTaskLists(cache, { kind: 'added', ref, completed: false, topOf: ['MANUAL', 'NEWEST'] })
+
+    expect(ids(cache, searched)).toBeNull()
+  })
+
+  it('adds a task only once (optimistic layer, then the real response)', () => {
+    const cache = seed(allManual, ['1'])
+    const ref = cache.writeFragment({
+      fragment: gql`
+        fragment D on Task {
+          id
+          completed
+        }
+      `,
+      data: task('2'),
+    })!
+    const change = { kind: 'added', ref, completed: false, topOf: ['MANUAL'] } as const
+
+    updateTaskLists(cache, change)
+    updateTaskLists(cache, change)
+
+    expect(ids(cache, allManual)).toEqual(['2', '1'])
+  })
 })

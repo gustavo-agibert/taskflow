@@ -10,7 +10,8 @@ export type StatusParam = keyof typeof STATUSES
 export function useListParams() {
   const [params, setParams] = useSearchParams()
   const raw = params.get('status')
-  const statusParam: StatusParam = raw && raw in STATUSES ? (raw as StatusParam) : 'all'
+  const statusParam: StatusParam =
+    raw && Object.hasOwn(STATUSES, raw) ? (raw as StatusParam) : 'all'
   const search = params.get('q') ?? ''
 
   const update = useCallback(
@@ -24,16 +25,21 @@ export function useListParams() {
           }
           return next
         },
-        { replace: 'q' in changes }, // typing shouldn't flood the history
+        // Starting a search adds a history entry (Back returns to the
+        // unfiltered list); further keystrokes refine it in place.
+        { replace: 'q' in changes && params.has('q') && !!changes.q },
       ),
-    [setParams],
+    [setParams, params],
   )
+  // Stable identities, so the search debounce isn't reset by re-renders.
+  const setStatus = useCallback((status: StatusParam) => update({ status }), [update])
+  const setSearch = useCallback((q: string) => update({ q }), [update])
 
   return {
     statusParam,
     status: STATUSES[statusParam] as TaskStatus,
     search,
-    setStatus: (status: StatusParam) => update({ status }),
-    setSearch: (q: string) => update({ q }),
+    setStatus,
+    setSearch,
   }
 }

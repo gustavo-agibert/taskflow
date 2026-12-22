@@ -1,5 +1,5 @@
 import { SearchIcon, XIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Input } from '@/components/ui/input'
 
 const DEBOUNCE_MS = 300
@@ -16,10 +16,13 @@ export function SearchBox({
   const [draft, setDraft] = useState(value)
   const [synced, setSynced] = useState(value)
 
-  // Back/forward navigation changes the URL: follow it.
+  const input = useRef<HTMLInputElement>(null)
+
+  // Follow URL changes that came from elsewhere (back/forward), but not our
+  // own debounced update: that would eat a trailing space mid-typing.
   if (value !== synced) {
     setSynced(value)
-    setDraft(value)
+    if (value !== draft.trim()) setDraft(value)
   }
 
   useEffect(() => {
@@ -35,6 +38,7 @@ export function SearchBox({
         className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
       />
       <Input
+        ref={input}
         type="search"
         aria-label="Search tasks"
         placeholder="Search tasks"
@@ -50,6 +54,7 @@ export function SearchBox({
           onClick={() => {
             setDraft('')
             onChange('')
+            input.current?.focus() // the button unmounts; keep focus in the field
           }}
           className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 -translate-y-1/2"
         >

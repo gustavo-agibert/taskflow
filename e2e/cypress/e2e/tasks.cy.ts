@@ -60,8 +60,10 @@ describe("tasks", () => {
     add("Buy milk");
     cy.findByRole("button", { name: 'Delete "Buy milk"' }).click();
     cy.findByText("No tasks yet");
+    cy.get("[data-test=count-all]").should("have.text", "0");
     cy.findByRole("button", { name: "Undo" }).click();
     titles().should("have.text", "Buy milk");
+    cy.get("[data-test=count-all]").should("have.text", "1");
   });
 
   it("remembers the sort order across reloads", () => {

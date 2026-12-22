@@ -1,5 +1,6 @@
 import { NetworkStatus } from '@apollo/client'
 import { useQuery } from '@apollo/client/react'
+import { toast } from 'sonner'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -21,7 +22,7 @@ function EmptyState({ status, search }: { status: TaskStatus; search: string }) 
         ? ['All caught up', 'There is nothing left to do. Enjoy it.']
         : ['No tasks yet', 'Add your first task above.']
   return (
-    <div className="rounded-lg border border-dashed px-6 py-12 text-center">
+    <div role="status" className="rounded-lg border border-dashed px-6 py-12 text-center">
       <p className="font-medium">{title}</p>
       <p className="text-muted-foreground mt-1 text-sm">{hint}</p>
     </div>
@@ -63,7 +64,9 @@ export function TaskList({ status, search, sort }: Props) {
 
   const loadMore = () => {
     if (loadingMore || !hasMore) return
-    void fetchMore({ variables: { after: endCursor } })
+    fetchMore({ variables: { after: endCursor } }).catch((e) =>
+      toast.error(`Couldn't load more tasks. ${friendlyErrorMessage(e)}`),
+    )
   }
   // The observer is created once per page; it always calls the latest loadMore.
   const loadMoreRef = useRef(loadMore)
@@ -113,7 +116,7 @@ export function TaskList({ status, search, sort }: Props) {
         ))}
       </ul>
       {hasMore && (
-        <div ref={sentinel} className="flex justify-center pt-4">
+        <div ref={sentinel} aria-live="polite" className="flex justify-center pt-4">
           <Button variant="ghost" onClick={loadMore} disabled={loadingMore}>
             {loadingMore ? 'Loading…' : 'Load more'}
           </Button>

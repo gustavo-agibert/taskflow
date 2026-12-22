@@ -156,7 +156,72 @@ describe('task list', () => {
   })
 })
 
+describe('list URL state', () => {
+  it('ignores unknown status values', async () => {
+    renderApp('/tasks?status=toString', [
+      signedIn,
+      countsMock(1, 1),
+      listMock([task('1', 'Buy milk')]),
+    ])
+    expect(await screen.findByText('Buy milk')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /All/ })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('keeps a trailing space while typing a multi-word search', async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(1, 1),
+      countsMock(0, 0, 'buy'),
+      countsMock(0, 0, 'buy milk'),
+      listMock([task('1', 'Buy milk')]),
+      listMock([], { search: 'buy' }),
+      listMock([], { search: 'buy milk' }),
+    ])
+    await screen.findByText('Buy milk')
+    const box = screen.getByRole('searchbox', { name: 'Search tasks' })
+
+    await userEvent.type(box, 'buy ')
+    await new Promise((r) => setTimeout(r, 400)) // let the debounce fire
+    await userEvent.type(box, 'milk')
+
+    expect(box).toHaveValue('buy milk')
+  })
+})
+
 describe('task actions', () => {
+  it('rolls back an optimistic change that fails', async () => {
+    renderApp('/tasks?status=pending', [
+      signedIn,
+      countsMock(1, 1),
+      listMock([task('1', 'Buy milk')], { status: 'PENDING' }),
+      {
+        request: { query: CompleteTaskMutation, variables: { id: '1' } },
+        error: new Error('Failed to fetch'),
+      },
+    ])
+
+    await userEvent.click(
+      await screen.findByRole('checkbox', { name: 'Mark "Buy milk" as completed' }),
+    )
+
+    expect(await screen.findByText(/Couldn't complete the task/)).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Mark "Buy milk" as completed' })).not.toBeChecked()
+  })
+
+  it('says so when the next page fails to load', async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(2, 2),
+      listMock([task('1', 'First')], { hasNextPage: true, endCursor: 'c-1' }),
+      { ...listMock([], { after: 'c-1' }), result: undefined, error: new Error('Failed to fetch') },
+    ])
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }))
+
+    expect(await screen.findByText(/Couldn't load more tasks/)).toBeInTheDocument()
+    expect(screen.getByText('First')).toBeInTheDocument()
+  })
+
   it('adds a task to the top of the list', async () => {
     const created = task('3', 'New one', { priority: 'HIGH' })
     renderApp('/tasks', [

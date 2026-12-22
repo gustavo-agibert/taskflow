@@ -31,6 +31,16 @@ export function parseListKey(storeFieldName: string): ListKey | null {
 const accepts = (status: TaskStatus, completed: boolean) =>
   status === 'ALL' || (status === 'COMPLETED') === completed
 
+// Can editing a task (title, priority, due date) change its place under
+// this sort? A Record, so a new SortMode fails to compile until decided.
+// Mirrors Task::SORT_KEYS on the API.
+const EDIT_MAY_MOVE: Record<SortMode, boolean> = {
+  MANUAL: false, // position
+  NEWEST: false, // created_at
+  DUE_DATE: true,
+  PRIORITY: true,
+}
+
 type Edge = { __typename?: string; cursor: string; node: Reference }
 type Connection = { edges: Edge[]; pageInfo: unknown }
 
@@ -55,10 +65,8 @@ export function updateTaskLists(cache: ApolloCache, change: TaskListChange) {
             return without(change.id)
 
           case 'edited':
-            // The title or due date may now (not) match, or move the task.
-            return key.search || key.sort === 'DUE_DATE' || key.sort === 'PRIORITY'
-              ? DELETE
-              : existing
+            // The title may now (not) match a search, or the task may move.
+            return key.search || (key.sort && EDIT_MAY_MOVE[key.sort]) ? DELETE : existing
 
           case 'statusChanged': {
             const belongs = accepts(key.status, change.completed)
@@ -73,6 +81,8 @@ export function updateTaskLists(cache: ApolloCache, change: TaskListChange) {
             if (id && contains(id)) return existing
             const atTop = !key.search && key.sort != null && change.topOf.includes(key.sort)
             if (!atTop) return DELETE
+            // Placeholder cursor: pagination only continues from
+            // pageInfo.endCursor (forward-only keyset), never from this edge.
             return {
               ...existing,
               edges: [{ __typename: 'TaskEdge', cursor: '', node: change.ref }, ...existing.edges],

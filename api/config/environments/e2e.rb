@@ -6,6 +6,9 @@
 # processes, jobs actually run, and request-forgery protection is on.
 require_relative "test"
 
+# Never let this environment (dummy secret, relaxed rate limits) be deployed.
+raise "RAILS_ENV=e2e is for local and CI test runs only" if ENV["DEPLOYED"]
+
 Rails.application.configure do
   config.eager_load = true
   config.cache_store = :redis_cache_store, { url: ENV.fetch("REDIS_CACHE_URL", "redis://localhost:6379/2") }

@@ -21,6 +21,6 @@ class RateLimiter
   # Scales every limit at once. 1 everywhere except the e2e environment,
   # where every Cypress run signs up from the same IP (see e2e.rb).
   def self.multiplier
-    Rails.configuration.x.rate_limit_multiplier
+    Rails.configuration.x.rate_limit_multiplier.presence || 1
   end
 end

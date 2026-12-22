@@ -132,9 +132,17 @@ export function useTaskActions() {
       })
         .then(() => {
           // Soft delete on the server is what makes Undo possible.
+          let undone = false
           toast('Task deleted', {
             description: task.title,
-            action: { label: 'Undo', onClick: () => void restoreTask(task) },
+            action: {
+              label: 'Undo',
+              onClick: () => {
+                if (undone) return // one restore, however fast the clicks
+                undone = true
+                void restoreTask(task)
+              },
+            },
           })
         })
         .catch(fail('delete the task')),
@@ -192,9 +200,15 @@ export function useTaskActions() {
             __typename: 'UpdateTaskPayload',
             task: asTask({
               ...task,
-              ...input,
-              description: input.description || null,
-              overdue: isOverdue(input.dueOn ?? task.dueOn, task.completed),
+              // Only fields actually sent; undefined would blank them out.
+              ...Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)),
+              description:
+                input.description === undefined ? task.description : input.description || null,
+              // An explicit null clears the date (and with it, "overdue").
+              overdue: isOverdue(
+                input.dueOn !== undefined ? input.dueOn : task.dueOn,
+                task.completed,
+              ),
             }),
             errors: [],
           },
