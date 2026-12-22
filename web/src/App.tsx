@@ -1,31 +1,26 @@
+import { ApolloProvider } from '@apollo/client/react'
 import { useEffect, useState } from 'react'
+import { createBrowserRouter, RouterProvider } from 'react-router'
+import { Toaster } from '@/components/ui/sonner'
+import { createApolloClient, resetStoreSafely, setUnauthenticatedHandler } from '@/lib/apollo'
+import { routes } from './app/routes'
 
-type Status = 'loading' | 'up' | 'down'
-
-// Temporary scaffold page: proves the Vite → Rails GraphQL proxy works.
-// Replaced by the real router and Apollo client in the next phase.
 export default function App() {
-  const [status, setStatus] = useState<Status>('loading')
+  const [client] = useState(createApolloClient)
+  const [router] = useState(() => createBrowserRouter(routes))
 
+  // Session ended server-side (expired, signed out elsewhere): forget the
+  // user; the route guard then sends them to sign in.
   useEffect(() => {
-    fetch('/graphql', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: '{ ping }' }),
+    setUnauthenticatedHandler(() => {
+      void resetStoreSafely(client)
     })
-      .then((res) => res.json())
-      .then((json: { data?: { ping?: string } }) =>
-        setStatus(json.data?.ping === 'pong' ? 'up' : 'down'),
-      )
-      .catch(() => setStatus('down'))
-  }, [])
+  }, [client])
 
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center gap-2">
-      <h1 className="text-3xl font-semibold tracking-tight">TaskFlow</h1>
-      <p data-test="api-status" className="text-muted-foreground">
-        API: {status}
-      </p>
-    </main>
+    <ApolloProvider client={client}>
+      <RouterProvider router={router} />
+      <Toaster richColors closeButton />
+    </ApolloProvider>
   )
 }
