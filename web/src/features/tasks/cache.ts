@@ -17,6 +17,8 @@ export type TaskListChange =
   | { kind: 'statusChanged'; id: string; completed: boolean }
   // Fields that can change a task's place in a sorted or searched list.
   | { kind: 'edited'; id: string }
+  // Manual reorder: placed right after `afterId` (null = top).
+  | { kind: 'moved'; id: string; afterId: string | null }
 
 export function parseListKey(storeFieldName: string): ListKey | null {
   const start = storeFieldName.indexOf(':')
@@ -73,6 +75,20 @@ export function updateTaskLists(cache: ApolloCache, change: TaskListChange) {
             if (contains(change.id)) return belongs ? existing : without(change.id)
             // Joins a list (e.g. COMPLETED) at a position only the server knows.
             return belongs ? DELETE : existing
+          }
+
+          case 'moved': {
+            // Only the manual order changes; other sorts ignore position.
+            if (key.sort !== 'MANUAL') return existing
+            const moving = existing.edges.find((e) => idOf(e) === change.id)
+            if (!moving) return existing
+            const rest = existing.edges.filter((e) => e !== moving)
+            const at =
+              change.afterId === null ? 0 : rest.findIndex((e) => idOf(e) === change.afterId) + 1
+            // The anchor isn't in this list (filtered out, or not loaded yet):
+            // only the server knows where the task lands here.
+            if (at === 0 && change.afterId !== null) return DELETE
+            return { ...existing, edges: [...rest.slice(0, at), moving, ...rest.slice(at)] }
           }
 
           case 'added': {

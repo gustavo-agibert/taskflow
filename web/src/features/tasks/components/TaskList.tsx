@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import type { SortMode, TaskStatus } from '@/gql/graphql'
 import { friendlyErrorMessage } from '@/lib/errors'
 import { TasksQuery } from '../operations'
+import { SortableTaskList } from './SortableTaskList'
 import { TaskItem } from './TaskItem'
 
 export const PAGE_SIZE = 25
@@ -110,11 +111,15 @@ export function TaskList({ status, search, sort }: Props) {
 
   return (
     <div>
-      <ul aria-label="Tasks" className="space-y-1">
-        {tasks.map((task) => (
-          <TaskItem key={task.id} task={task} />
-        ))}
-      </ul>
+      {sort === 'MANUAL' ? (
+        <SortableTaskList tasks={tasks} />
+      ) : (
+        <ul aria-label="Tasks" className="space-y-1">
+          {tasks.map((task) => (
+            <TaskItem key={task.id} task={task} />
+          ))}
+        </ul>
+      )}
       {hasMore && (
         <div ref={sentinel} aria-live="polite" className="flex justify-center pt-4">
           <Button variant="ghost" onClick={loadMore} disabled={loadingMore}>

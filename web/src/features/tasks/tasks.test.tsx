@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { MockLink } from '@apollo/client/testing'
 import { renderApp } from '@/test/render'
-import { signedIn } from '@/test/mocks'
+import { signedIn, user } from '@/test/mocks'
 import {
   CompleteTaskMutation,
   CreateTaskMutation,
@@ -153,6 +153,29 @@ describe('task list', () => {
 
     expect(await screen.findByText('No tasks match “zzz”')).toBeInTheDocument()
     expect(router.state.location.search).toBe('?q=zzz')
+  })
+})
+
+describe('manual order', () => {
+  it('shows reorder handles only when sorting by "My order"', async () => {
+    renderApp('/tasks', [
+      { ...signedIn, result: { data: { me: { ...user, sortMode: 'MANUAL' } } } },
+      countsMock(1, 1),
+      {
+        ...listMock([task('1', 'Buy milk')]),
+        request: {
+          ...listMock([]).request,
+          variables: { status: 'ALL', search: null, sort: 'MANUAL', first: 25 },
+        },
+      },
+    ])
+    expect(await screen.findByRole('button', { name: 'Reorder "Buy milk"' })).toBeInTheDocument()
+  })
+
+  it('has no handles under other sorts', async () => {
+    renderApp('/tasks', [signedIn, countsMock(1, 1), listMock([task('1', 'Buy milk')])])
+    await screen.findByText('Buy milk')
+    expect(screen.queryByRole('button', { name: /Reorder/ })).not.toBeInTheDocument()
   })
 })
 

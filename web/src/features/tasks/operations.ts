@@ -167,3 +167,20 @@ export const UpdatePreferencesMutation = graphql(`
     }
   }
 `)
+
+export const MoveTaskMutation = graphql(`
+  mutation MoveTask($id: ID!, $afterId: ID) {
+    moveTask(id: $id, afterId: $afterId) {
+      __typename
+      movedTasks {
+        __typename
+        id
+        position
+      }
+      errors {
+        path
+        message
+      }
+    }
+  }
+`)

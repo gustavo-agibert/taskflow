@@ -147,4 +147,21 @@ describe('updateTaskLists', () => {
 
     expect(ids(cache, allManual)).toEqual(['2', '1'])
   })
+
+  it('reorders manual lists, ignores other sorts, and refetches lists missing the anchor', () => {
+    const newest = { status: 'ALL', search: null, sort: 'NEWEST' }
+    const pending = { status: 'PENDING', search: null, sort: 'MANUAL' }
+    const cache = seed(allManual, ['1', '2', '3'])
+    write(cache, newest, ['3', '2', '1'])
+    write(cache, pending, ['1', '3']) // 2 is completed, so not here
+
+    updateTaskLists(cache, { kind: 'moved', id: '1', afterId: '2' })
+
+    expect(ids(cache, allManual)).toEqual(['2', '1', '3'])
+    expect(ids(cache, newest)).toEqual(['3', '2', '1'])
+    expect(ids(cache, pending)).toBeNull()
+
+    updateTaskLists(cache, { kind: 'moved', id: '3', afterId: null })
+    expect(ids(cache, allManual)).toEqual(['3', '2', '1'])
+  })
 })

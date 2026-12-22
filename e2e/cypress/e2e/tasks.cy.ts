@@ -88,4 +88,40 @@ describe("tasks", () => {
     );
     titles().first().should("have.text", "High one");
   });
+
+  it("reorders tasks with the keyboard in manual order, and keeps the order", () => {
+    cy.findByRole("combobox", { name: "Sort" }).select("My order");
+    add("Third");
+    add("Second");
+    add("First");
+    titles().should(($p) =>
+      expect($p.toArray().map((p) => p.textContent)).to.deep.eq([
+        "First",
+        "Second",
+        "Third",
+      ]),
+    );
+
+    // dnd-kit keyboard sensor: Space picks up, arrows move, Space drops.
+    cy.findByRole("button", { name: 'Reorder "First"' }).focus().type(" ");
+    cy.focused().type("{downArrow}");
+    cy.focused().type("{downArrow}");
+    cy.focused().type(" ");
+    titles().should(($p) =>
+      expect($p.toArray().map((p) => p.textContent)).to.deep.eq([
+        "Second",
+        "Third",
+        "First",
+      ]),
+    );
+
+    cy.reload();
+    titles().should(($p) =>
+      expect($p.toArray().map((p) => p.textContent)).to.deep.eq([
+        "Second",
+        "Third",
+        "First",
+      ]),
+    );
+  });
 });
