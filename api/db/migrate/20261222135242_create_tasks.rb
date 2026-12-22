@@ -20,7 +20,7 @@ class CreateTasks < ActiveRecord::Migration[8.1]
 
     # Every list query is "this user's kept tasks", filtered by status.
     add_index :tasks, [ :user_id, :completed_at ], where: "discarded_at IS NULL", name: "index_tasks_on_user_and_status_kept"
-    add_index :tasks, [ :user_id, :position ]
+    add_index :tasks, [ :user_id, :position ], where: "discarded_at IS NULL", name: "index_tasks_on_user_and_position_kept"
     add_index :tasks, :discarded_at, where: "discarded_at IS NOT NULL"
     add_index :tasks, :title, using: :gin, opclass: :gin_trgm_ops
     add_index :tasks, :description, using: :gin, opclass: :gin_trgm_ops

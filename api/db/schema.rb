@@ -39,7 +39,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_135242) do
     t.index ["discarded_at"], name: "index_tasks_on_discarded_at", where: "(discarded_at IS NOT NULL)"
     t.index ["title"], name: "index_tasks_on_title", opclass: :gin_trgm_ops, using: :gin
     t.index ["user_id", "completed_at"], name: "index_tasks_on_user_and_status_kept", where: "(discarded_at IS NULL)"
-    t.index ["user_id", "position"], name: "index_tasks_on_user_id_and_position"
+    t.index ["user_id", "position"], name: "index_tasks_on_user_and_position_kept", where: "(discarded_at IS NULL)"
   end
 
   create_table "users", force: :cascade do |t|

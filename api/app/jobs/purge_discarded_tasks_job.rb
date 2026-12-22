@@ -7,6 +7,8 @@ class PurgeDiscardedTasksJob < ApplicationJob
   queue_as :default
 
   def perform
-    Task.discarded.where(discarded_at: ...RETENTION.ago).in_batches.delete_all
+    purged = Task.discarded.where(discarded_at: ...RETENTION.ago).in_batches(of: 1_000).delete_all
+    Rails.logger.info("[PurgeDiscardedTasksJob] purged #{purged} tasks")
+    purged
   end
 end

@@ -57,6 +57,20 @@ class TaskTest < ActiveSupport::TestCase
     assert_not task.undiscard!.discarded?
   end
 
+  test "restore! brings a task back at the top, even after the list was reordered" do
+    task = tasks(:report).discard!
+    Tasks::Move.call(task: tasks(:dentist), after: nil)
+
+    task.restore!
+
+    assert_not task.discarded?
+    assert_equal tasks(:report), users(:one).tasks.kept.ordered_by(:manual).first
+  end
+
+  test "stores a blank description as null" do
+    assert_nil Task.new(description: "  ").description
+  end
+
   test "with_status filters and rejects unknown values" do
     kept = users(:one).tasks.kept
 
@@ -80,7 +94,7 @@ class TaskTest < ActiveSupport::TestCase
 
     assert_equal %i[groceries report dentist].map { tasks(_1) }, kept.ordered_by("manual").to_a
     assert_equal %i[dentist report groceries].map { tasks(_1) }, kept.ordered_by("newest").to_a
-    assert_equal %i[report groceries dentist].map { tasks(_1) }, kept.ordered_by("due_date").to_a
+    assert_equal %i[report groceries dentist].map { tasks(_1) }, kept.ordered_by("due_date").to_a, "undated tasks last"
     assert_equal %i[report groceries dentist].map { tasks(_1) }, kept.ordered_by("priority").to_a
   end
 end

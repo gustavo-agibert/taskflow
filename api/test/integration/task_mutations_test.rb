@@ -67,17 +67,53 @@ class TaskMutationsTest < ActionDispatch::IntegrationTest
     assert_equal "NOT_FOUND", live.dig("errors", 0, "extensions", "code")
   end
 
-  test "moveTask reorders the manual list" do
-    result = run_mutation("moveTask", { id: "ID!", afterId: "ID" }, { id: gid(tasks(:dentist)), afterId: nil })
+  MOVE = <<~GQL
+    mutation($id: ID!, $afterId: ID) {
+      moveTask(id: $id, afterId: $afterId) {
+        task { id position }
+        movedTasks { id position }
+        errors { path message }
+      }
+    }
+  GQL
+
+  test "moveTask reorders the manual list and returns every task whose position changed" do
+    users(:one).update!(sort_mode: :manual)
+    result = graphql(MOVE, variables: { id: gid(tasks(:dentist)), afterId: nil }).dig("data", "moveTask")
 
     assert_equal 0, result.dig("task", "position")
     assert_equal tasks(:dentist), users(:one).tasks.kept.ordered_by(:manual).first
+    assert_equal [ [ gid(tasks(:dentist)), 0 ], [ gid(tasks(:groceries)), 1 ], [ gid(tasks(:report)), 2 ] ],
+                 result["movedTasks"].map { [ _1["id"], _1["position"] ] }
+  end
+
+  test "moveTask is refused unless the user sorts manually" do
+    result = graphql(MOVE, variables: { id: gid(tasks(:dentist)), afterId: nil }).dig("data", "moveTask")
+
+    assert_nil result["task"]
+    assert_match(/manual sorting/, result.dig("errors", 0, "message"))
+    assert_equal 2, tasks(:dentist).reload.position
   end
 
   test "moveTask reports an invalid target as a user error" do
-    result = run_mutation("moveTask", { id: "ID!", afterId: "ID" }, { id: gid(tasks(:report)), afterId: gid(tasks(:report)) })
+    users(:one).update!(sort_mode: :manual)
+    result = graphql(MOVE, variables: { id: gid(tasks(:report)), afterId: gid(tasks(:report)) }).dig("data", "moveTask")
 
     assert_equal [ "afterId" ], result.dig("errors", 0, "path")
+  end
+
+  test "updateTask with a null title or priority returns validation errors" do
+    result = run_mutation("updateTask", { id: "ID!", title: "String", priority: "TaskPriority" },
+                          { id: gid(tasks(:groceries)), title: nil, priority: nil })
+
+    assert_nil result["task"]
+    assert_equal [ [ "priority" ], [ "title" ] ], result["errors"].map { _1["path"] }.sort
+  end
+
+  test "updateTask stores a blank description as null" do
+    result = run_mutation("updateTask", { id: "ID!", description: "String" }, { id: gid(tasks(:groceries)), description: "" })
+
+    assert_nil result.dig("task", "description")
   end
 
   test "updatePreferences saves the sort mode" do

@@ -2,6 +2,44 @@ class Task < ApplicationRecord
   include Discardable
 
   STATUSES = %w[all pending completed].freeze
+  SEARCH_MAX_LENGTH = 200
+
+  # One sort key of a keyset ordering. `sql` must be non-null (NULLs are
+  # mapped with COALESCE), so keyset comparisons stay simple and correct.
+  SortKey = Data.define(:sql, :direction, :reader, :caster)
+
+  FAR_FUTURE = Date.new(9999, 12, 31) # stands in for "no due date" so undated tasks sort last
+  DUE = SortKey.new(sql: "COALESCE(tasks.due_on, DATE '9999-12-31')", direction: :asc,
+                    reader: ->(task) { (task.due_on || FAR_FUTURE).iso8601 }, caster: ->(value) { Date.iso8601(value) })
+  ID_ASC = SortKey.new(sql: "tasks.id", direction: :asc, reader: :id.to_proc, caster: :itself.to_proc)
+
+  # Every ordering ends with id, so it is total: no ties, which makes both
+  # the order and keyset cursors stable.
+  SORT_KEYS = {
+    "manual" => [
+      SortKey.new(sql: "tasks.position", direction: :asc, reader: :position.to_proc, caster: :itself.to_proc),
+      ID_ASC
+    ],
+    "newest" => [
+      SortKey.new(sql: "tasks.created_at", direction: :desc,
+                  reader: ->(task) { task.created_at.utc.iso8601(6) }, caster: ->(value) { Time.iso8601(value) }),
+      SortKey.new(sql: "tasks.id", direction: :desc, reader: :id.to_proc, caster: :itself.to_proc)
+    ],
+    "due_date" => [
+      DUE,
+      SortKey.new(sql: "tasks.priority", direction: :desc, reader: ->(task) { Task.priorities[task.priority] }, caster: :itself.to_proc),
+      ID_ASC
+    ],
+    "priority" => [
+      SortKey.new(sql: "tasks.priority", direction: :desc, reader: ->(task) { Task.priorities[task.priority] }, caster: :itself.to_proc),
+      DUE,
+      ID_ASC
+    ]
+  }.freeze
+
+  # ORDER BY clauses built once from the constant keys above; user input only
+  # ever selects one of these by name.
+  ORDER_SQL = SORT_KEYS.transform_values { |keys| keys.map { "#{_1.sql} #{_1.direction.upcase}" }.join(", ").freeze }.freeze
 
   belongs_to :user
 
@@ -11,9 +49,15 @@ class Task < ApplicationRecord
   validates :description, length: { maximum: 10_000 }
 
   normalizes :title, with: ->(title) { title.squish }
+  normalizes :description, with: ->(description) { description.presence }
 
-  # New tasks go to the top of the manual order.
-  before_create { self.position ||= (user.tasks.minimum(:position) || 1) - 1 }
+  # New tasks go to the top of the manual order. The owner row is locked
+  # (as in Tasks::Move) so concurrent creates can't take the same slot.
+  # Positions may go negative over time; only their order matters.
+  before_create do
+    user.lock!
+    self.position ||= top_position
+  end
 
   scope :pending, -> { where(completed_at: nil) }
   scope :completed, -> { where.not(completed_at: nil) }
@@ -34,15 +78,7 @@ class Task < ApplicationRecord
     where("tasks.title ILIKE :pattern OR tasks.description ILIKE :pattern", pattern: pattern)
   }
 
-  # Every order ends with id so ties (and therefore pagination) are stable.
-  ORDERS = {
-    "manual" => { position: :asc, id: :asc },
-    "newest" => { created_at: :desc, id: :desc },
-    "due_date" => [ Arel.sql("tasks.due_on ASC NULLS LAST"), { priority: :desc, id: :asc } ],
-    "priority" => [ { priority: :desc }, Arel.sql("tasks.due_on ASC NULLS LAST"), { id: :asc } ]
-  }.freeze
-
-  scope :ordered_by, ->(sort_mode) { order(*Array.wrap(ORDERS.fetch(sort_mode.to_s))) }
+  scope :ordered_by, ->(sort_mode) { order(Arel.sql(ORDER_SQL.fetch(sort_mode.to_s))) }
 
   def completed? = completed_at.present?
 
@@ -58,4 +94,18 @@ class Task < ApplicationRecord
     update!(completed_at: nil) if completed?
     self
   end
+
+  # "Undo" for a delete. The old position may be stale if the list was
+  # reordered meanwhile, so a restored task goes back to the top.
+  def restore!
+    transaction do
+      user.lock!
+      update!(discarded_at: nil, position: top_position)
+    end
+    self
+  end
+
+  private
+
+  def top_position = (user.tasks.kept.where.not(id: id).minimum(:position) || 1) - 1
 end

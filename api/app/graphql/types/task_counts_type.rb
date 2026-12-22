@@ -4,7 +4,7 @@ module Types
   class TaskCountsType < Types::BaseObject
     description "Number of tasks per status, for the filter tabs."
 
-    field :all, Int, null: false
+    field :total, Int, null: false, description: "All tasks, pending and completed."
     field :pending, Int, null: false
     field :completed, Int, null: false
   end

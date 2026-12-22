@@ -49,6 +49,11 @@ type MoveTaskPayload {
   Expected failures, e.g. validation errors.
   """
   errors: [UserError!]!
+
+  """
+  All tasks whose position changed (including the moved one), in manual order.
+  """
+  movedTasks: [Task!]!
   task: Task
 }
 
@@ -56,7 +61,17 @@ type Mutation {
   completeTask(id: ID!): CompleteTaskPayload
   createTask(description: String, dueOn: ISO8601Date, priority: TaskPriority, title: String!): CreateTaskPayload
   deleteTask(id: ID!): DeleteTaskPayload
-  moveTask(afterId: ID, id: ID!): MoveTaskPayload
+
+  """
+  Move a task in the manual order. Returns every task whose position changed.
+  """
+  moveTask(
+    """
+    The task to place it after; null for the top.
+    """
+    afterId: ID
+    id: ID!
+  ): MoveTaskPayload
   reopenTask(id: ID!): ReopenTaskPayload
   restoreTask(id: ID!): RestoreTaskPayload
   signIn(emailAddress: String!, password: String!): SignInPayload
@@ -118,14 +133,9 @@ type Query {
   ): Node
 
   """
-  Fetches a list of objects given a list of IDs.
+  Fetches objects by ID, in order; null for IDs that are unknown or not yours.
   """
-  nodes(
-    """
-    IDs of the objects.
-    """
-    ids: [ID!]!
-  ): [Node]!
+  nodes(ids: [ID!]!): [Node]!
 
   """
   Health check for the GraphQL endpoint.
@@ -139,7 +149,7 @@ type Query {
   ): TaskCounts!
 
   """
-  The signed-in user's tasks.
+  The signed-in user's tasks. Cursors are keyset-based, so they stay valid while the list changes.
   """
   tasks(
     """
@@ -301,9 +311,13 @@ type TaskConnection {
 Number of tasks per status, for the filter tabs.
 """
 type TaskCounts {
-  all: Int!
   completed: Int!
   pending: Int!
+
+  """
+  All tasks, pending and completed.
+  """
+  total: Int!
 }
 
 """

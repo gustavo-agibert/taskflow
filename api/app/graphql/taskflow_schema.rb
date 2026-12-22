@@ -8,12 +8,16 @@ class TaskflowSchema < GraphQL::Schema
   use GraphQL::Dataloader
 
   # Guard against abusive queries.
+  connections.add(Tasks::Listing, Connections::KeysetConnection)
+
   # Connections: page through tasks in chunks; nobody can ask for 10k rows.
   default_page_size 25
   default_max_page_size 100
 
   max_depth 10
-  max_complexity 1000 # a full page (100 tasks x ~10 fields) fits; first: 1000 does not
+  # Connection cost scales with `first`, so one full page (100 tasks x ~10
+  # fields) fits, while first: 1000 or several aliased full pages do not.
+  max_complexity 1000
   max_query_string_tokens 5000
   validate_max_errors 100
 

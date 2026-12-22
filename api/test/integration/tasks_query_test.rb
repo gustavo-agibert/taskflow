@@ -62,11 +62,74 @@ class TasksQueryTest < ActionDispatch::IntegrationTest
   end
 
   test "counts tasks per status, honoring search" do
-    counts = graphql("{ taskCounts { all pending completed } }").dig("data", "taskCounts")
-    assert_equal({ "all" => 3, "pending" => 2, "completed" => 1 }, counts)
+    counts = graphql("{ taskCounts { total pending completed } }").dig("data", "taskCounts")
+    assert_equal({ "total" => 3, "pending" => 2, "completed" => 1 }, counts)
 
-    counts = graphql('{ taskCounts(search: "dentist") { all pending completed } }').dig("data", "taskCounts")
-    assert_equal({ "all" => 1, "pending" => 0, "completed" => 1 }, counts)
+    counts = graphql('{ taskCounts(search: "dentist") { total pending completed } }').dig("data", "taskCounts")
+    assert_equal({ "total" => 1, "pending" => 0, "completed" => 1 }, counts)
+  end
+
+  # The reason for keyset cursors: with offset cursors, completing a task
+  # between page loads would shift the list and silently skip a task.
+  test "pages stay correct when the list changes between page loads" do
+    first = graphql(TASKS, variables: { status: "PENDING", sort: "MANUAL", first: 1 }).dig("data", "tasks")
+    assert_equal [ "Buy groceries" ], first["nodes"].map { _1["title"] }
+
+    tasks(:groceries).complete!                    # leaves the PENDING list
+    users(:one).tasks.create!(title: "Brand new")  # lands at the top
+
+    assert_equal [ "Write quarterly report" ],
+                 titles(status: "PENDING", sort: "MANUAL", first: 5, after: first.dig("pageInfo", "endCursor"))
+  end
+
+  test "keyset pagination walks every sort order without gaps or duplicates" do
+    5.times { |i| users(:one).tasks.create!(title: "Extra #{i}", due_on: (i.even? ? Date.current + i : nil), priority: i % 3) }
+
+    %w[MANUAL NEWEST DUE_DATE PRIORITY].each do |sort|
+      expected = titles(sort: sort, first: 100)
+      seen = []
+      cursor = nil
+      loop do
+        page = graphql(TASKS, variables: { sort: sort, first: 2, after: cursor }).dig("data", "tasks")
+        seen.concat(page["nodes"].map { _1["title"] })
+        break unless page.dig("pageInfo", "hasNextPage")
+
+        cursor = page.dig("pageInfo", "endCursor")
+      end
+
+      assert_equal expected, seen, "paging #{sort}"
+    end
+  end
+
+  test "rejects a cursor from another sort order, a tampered cursor and backward paging" do
+    cursor = graphql(TASKS, variables: { sort: "MANUAL", first: 1 }).dig("data", "tasks", "pageInfo", "endCursor")
+
+    assert_match(/different sort order/, graphql(TASKS, variables: { sort: "NEWEST", after: cursor }).dig("errors", 0, "message"))
+    assert_match(/Invalid cursor/, graphql(TASKS, variables: { after: Base64.strict_encode64("{\"s\":\"newest\",\"v\":[1]}") }).dig("errors", 0, "message"))
+    assert_match(/Invalid cursor/, graphql(TASKS, variables: { after: "garbage" }).dig("errors", 0, "message"))
+    assert_match(/Invalid cursor/, graphql(TASKS, variables: { after: Base64.strict_encode64("[1, 2]") }).dig("errors", 0, "message"))
+    bad_date = Base64.strict_encode64('{"s":"due_date","v":["not-a-date",1,1]}')
+    assert_match(/Invalid cursor/, graphql(TASKS, variables: { sort: "DUE_DATE", after: bad_date }).dig("errors", 0, "message"))
+    assert_match(/forward pagination/, graphql("{ tasks(last: 1) { nodes { id } } }").dig("errors", 0, "message"))
+  end
+
+  test "limits the search term length" do
+    body = graphql(TASKS, variables: { search: "x" * 201 })
+
+    assert_match(/too long/, body.dig("errors", 0, "message"))
+  end
+
+  test "nodes resolves a mix of IDs in one request, nulls for what isn't yours" do
+    ids = [ gid(tasks(:report)), gid(tasks(:foreign)), "garbage", gid(users(:one)), gid(tasks(:groceries)) ]
+    body = graphql("query($ids: [ID!]!) { nodes(ids: $ids) { id } }", variables: { ids: ids })
+
+    assert_equal [ ids[0], nil, nil, ids[3], ids[4] ], body.dig("data", "nodes").map { _1&.dig("id") }
+  end
+
+  test "nodes accepts at most 100 IDs" do
+    body = graphql("query($ids: [ID!]!) { nodes(ids: $ids) { id } }", variables: { ids: Array.new(101) { "x" } })
+
+    assert_match(/too long/, body.dig("errors", 0, "message"))
   end
 
   test "requires a signed-in user" do

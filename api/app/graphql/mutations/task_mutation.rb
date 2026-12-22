@@ -3,6 +3,8 @@
 module Mutations
   # Shared lookup for mutations that act on one task. Every lookup goes
   # through current_user.tasks, so another user's task is "not found".
+  #
+  # Payload convention: `task` is null only when `errors` is not empty.
   class TaskMutation < BaseMutation
     field :task, Types::TaskType, null: true
 
