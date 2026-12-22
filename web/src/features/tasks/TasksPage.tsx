@@ -1,19 +1,27 @@
 import { Button } from '@/components/ui/button'
 import { useSession, useSignOut } from '@/features/auth/useSession'
+import { NewTaskForm } from './components/NewTaskForm'
+import { SearchBox } from './components/SearchBox'
+import { SortSelect } from './components/SortSelect'
+import { TaskFilters } from './components/TaskFilters'
+import { TaskList } from './components/TaskList'
+import { useListParams } from './useListParams'
 
-// Shell for the task list; the list itself arrives in the next phase.
 export function TasksPage() {
   const { user } = useSession()
   const [signOut, { loading }] = useSignOut()
+  const { statusParam, status, search, setSearch } = useListParams()
+
+  if (!user) return null // RequireAuth guarantees a user; this narrows the type
 
   return (
     <div className="min-h-svh">
       <header className="border-b">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
           <span className="font-semibold tracking-tight">TaskFlow</span>
-          <div className="flex items-center gap-3">
-            <span className="text-muted-foreground text-sm" data-test="current-user">
-              {user?.emailAddress}
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="text-muted-foreground truncate text-sm" data-test="current-user">
+              {user.emailAddress}
             </span>
             <Button variant="outline" size="sm" onClick={signOut} disabled={loading}>
               Sign out
@@ -21,8 +29,19 @@ export function TasksPage() {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-3xl px-4 py-8">
+      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
         <h1 className="text-2xl font-semibold tracking-tight">Tasks</h1>
+        <NewTaskForm />
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <TaskFilters current={statusParam} search={search} />
+          <div className="flex items-center gap-3">
+            <SearchBox value={search} onChange={setSearch} />
+            <SortSelect userId={user.id} value={user.sortMode} />
+          </div>
+        </div>
+        {/* The sort comes from the saved preference, but is passed explicitly
+            so each sort has its own cached list (see createCache). */}
+        <TaskList status={status} search={search} sort={user.sortMode} />
       </main>
     </div>
   )

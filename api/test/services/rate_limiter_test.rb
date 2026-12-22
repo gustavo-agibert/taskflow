@@ -7,6 +7,14 @@ class RateLimiterTest < ActiveSupport::TestCase
     assert_raises(RateLimiter::Exceeded) { RateLimiter.hit!("k", limit: 3, period: 1.minute) }
   end
 
+  test "scales every limit by the configured multiplier" do
+    Rails.configuration.x.rate_limit_multiplier = 3
+    6.times { RateLimiter.hit!("scaled", limit: 2, period: 1.minute) }
+    assert_raises(RateLimiter::Exceeded) { RateLimiter.hit!("scaled", limit: 2, period: 1.minute) }
+  ensure
+    Rails.configuration.x.rate_limit_multiplier = 1
+  end
+
   test "counts keys independently" do
     3.times { RateLimiter.hit!("a", limit: 3, period: 1.minute) }
 

@@ -5,6 +5,7 @@ class RateLimiter
   Exceeded = Class.new(StandardError)
 
   def self.hit!(key, limit:, period:)
+    limit *= multiplier
     count = Rails.cache.increment("rate:#{key}", 1, expires_in: period)
 
     # Fail open (an outage of the cache shouldn't lock every user out), but
@@ -15,5 +16,11 @@ class RateLimiter
     end
 
     raise Exceeded if count > limit
+  end
+
+  # Scales every limit at once. 1 everywhere except the e2e environment,
+  # where every Cypress run signs up from the same IP (see e2e.rb).
+  def self.multiplier
+    Rails.configuration.x.rate_limit_multiplier
   end
 end

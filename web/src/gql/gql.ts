@@ -18,12 +18,36 @@ type Documents = {
     "\n  mutation SignUp($emailAddress: String!, $password: String!, $passwordConfirmation: String!) {\n    signUp(\n      emailAddress: $emailAddress\n      password: $password\n      passwordConfirmation: $passwordConfirmation\n    ) {\n      user {\n        id\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.SignUpDocument,
     "\n  mutation SignIn($emailAddress: String!, $password: String!) {\n    signIn(emailAddress: $emailAddress, password: $password) {\n      user {\n        id\n        emailAddress\n        sortMode\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.SignInDocument,
     "\n  mutation SignOut {\n    signOut {\n      success\n    }\n  }\n": typeof types.SignOutDocument,
+    "\n  query List($status: TaskStatus!, $search: String, $sort: SortMode) {\n    tasks(status: $status, search: $search, sort: $sort) {\n      edges {\n        cursor\n        node {\n          id\n          completed\n        }\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n    }\n  }\n": typeof types.ListDocument,
+    "\n        fragment New on Task {\n          id\n          completed\n        }\n      ": typeof types.NewFragmentDoc,
+    "\n  fragment TaskFields on Task {\n    __typename\n    id\n    title\n    description\n    priority\n    dueOn\n    completed\n    completedAt\n    overdue\n    position\n    createdAt\n  }\n": typeof types.TaskFieldsFragmentDoc,
+    "\n  query Tasks($status: TaskStatus!, $search: String, $sort: SortMode, $first: Int, $after: String) {\n    tasks(status: $status, search: $search, sort: $sort, first: $first, after: $after) {\n      edges {\n        cursor\n        node {\n          ...TaskFields\n        }\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n    }\n  }\n": typeof types.TasksDocument,
+    "\n  query TaskCounts($search: String) {\n    taskCounts(search: $search) {\n      total\n      pending\n      completed\n    }\n  }\n": typeof types.TaskCountsDocument,
+    "\n  mutation CreateTask(\n    $title: String!\n    $description: String\n    $priority: TaskPriority\n    $dueOn: ISO8601Date\n  ) {\n    createTask(title: $title, description: $description, priority: $priority, dueOn: $dueOn) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.CreateTaskDocument,
+    "\n  mutation UpdateTask(\n    $id: ID!\n    $title: String\n    $description: String\n    $priority: TaskPriority\n    $dueOn: ISO8601Date\n  ) {\n    updateTask(\n      id: $id\n      title: $title\n      description: $description\n      priority: $priority\n      dueOn: $dueOn\n    ) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.UpdateTaskDocument,
+    "\n  mutation CompleteTask($id: ID!) {\n    completeTask(id: $id) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.CompleteTaskDocument,
+    "\n  mutation ReopenTask($id: ID!) {\n    reopenTask(id: $id) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.ReopenTaskDocument,
+    "\n  mutation DeleteTask($id: ID!) {\n    deleteTask(id: $id) {\n      __typename\n      task {\n        __typename\n        id\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.DeleteTaskDocument,
+    "\n  mutation RestoreTask($id: ID!) {\n    restoreTask(id: $id) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.RestoreTaskDocument,
+    "\n  mutation UpdatePreferences($sortMode: SortMode!) {\n    updatePreferences(sortMode: $sortMode) {\n      __typename\n      user {\n        __typename\n        id\n        sortMode\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.UpdatePreferencesDocument,
 };
 const documents: Documents = {
     "\n  query Me {\n    me {\n      id\n      emailAddress\n      sortMode\n    }\n  }\n": types.MeDocument,
     "\n  mutation SignUp($emailAddress: String!, $password: String!, $passwordConfirmation: String!) {\n    signUp(\n      emailAddress: $emailAddress\n      password: $password\n      passwordConfirmation: $passwordConfirmation\n    ) {\n      user {\n        id\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.SignUpDocument,
     "\n  mutation SignIn($emailAddress: String!, $password: String!) {\n    signIn(emailAddress: $emailAddress, password: $password) {\n      user {\n        id\n        emailAddress\n        sortMode\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.SignInDocument,
     "\n  mutation SignOut {\n    signOut {\n      success\n    }\n  }\n": types.SignOutDocument,
+    "\n  query List($status: TaskStatus!, $search: String, $sort: SortMode) {\n    tasks(status: $status, search: $search, sort: $sort) {\n      edges {\n        cursor\n        node {\n          id\n          completed\n        }\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n    }\n  }\n": types.ListDocument,
+    "\n        fragment New on Task {\n          id\n          completed\n        }\n      ": types.NewFragmentDoc,
+    "\n  fragment TaskFields on Task {\n    __typename\n    id\n    title\n    description\n    priority\n    dueOn\n    completed\n    completedAt\n    overdue\n    position\n    createdAt\n  }\n": types.TaskFieldsFragmentDoc,
+    "\n  query Tasks($status: TaskStatus!, $search: String, $sort: SortMode, $first: Int, $after: String) {\n    tasks(status: $status, search: $search, sort: $sort, first: $first, after: $after) {\n      edges {\n        cursor\n        node {\n          ...TaskFields\n        }\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n    }\n  }\n": types.TasksDocument,
+    "\n  query TaskCounts($search: String) {\n    taskCounts(search: $search) {\n      total\n      pending\n      completed\n    }\n  }\n": types.TaskCountsDocument,
+    "\n  mutation CreateTask(\n    $title: String!\n    $description: String\n    $priority: TaskPriority\n    $dueOn: ISO8601Date\n  ) {\n    createTask(title: $title, description: $description, priority: $priority, dueOn: $dueOn) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.CreateTaskDocument,
+    "\n  mutation UpdateTask(\n    $id: ID!\n    $title: String\n    $description: String\n    $priority: TaskPriority\n    $dueOn: ISO8601Date\n  ) {\n    updateTask(\n      id: $id\n      title: $title\n      description: $description\n      priority: $priority\n      dueOn: $dueOn\n    ) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.UpdateTaskDocument,
+    "\n  mutation CompleteTask($id: ID!) {\n    completeTask(id: $id) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.CompleteTaskDocument,
+    "\n  mutation ReopenTask($id: ID!) {\n    reopenTask(id: $id) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.ReopenTaskDocument,
+    "\n  mutation DeleteTask($id: ID!) {\n    deleteTask(id: $id) {\n      __typename\n      task {\n        __typename\n        id\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.DeleteTaskDocument,
+    "\n  mutation RestoreTask($id: ID!) {\n    restoreTask(id: $id) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.RestoreTaskDocument,
+    "\n  mutation UpdatePreferences($sortMode: SortMode!) {\n    updatePreferences(sortMode: $sortMode) {\n      __typename\n      user {\n        __typename\n        id\n        sortMode\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.UpdatePreferencesDocument,
 };
 
 /**
@@ -56,6 +80,54 @@ export function graphql(source: "\n  mutation SignIn($emailAddress: String!, $pa
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation SignOut {\n    signOut {\n      success\n    }\n  }\n"): (typeof documents)["\n  mutation SignOut {\n    signOut {\n      success\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query List($status: TaskStatus!, $search: String, $sort: SortMode) {\n    tasks(status: $status, search: $search, sort: $sort) {\n      edges {\n        cursor\n        node {\n          id\n          completed\n        }\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n    }\n  }\n"): (typeof documents)["\n  query List($status: TaskStatus!, $search: String, $sort: SortMode) {\n    tasks(status: $status, search: $search, sort: $sort) {\n      edges {\n        cursor\n        node {\n          id\n          completed\n        }\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n        fragment New on Task {\n          id\n          completed\n        }\n      "): (typeof documents)["\n        fragment New on Task {\n          id\n          completed\n        }\n      "];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  fragment TaskFields on Task {\n    __typename\n    id\n    title\n    description\n    priority\n    dueOn\n    completed\n    completedAt\n    overdue\n    position\n    createdAt\n  }\n"): (typeof documents)["\n  fragment TaskFields on Task {\n    __typename\n    id\n    title\n    description\n    priority\n    dueOn\n    completed\n    completedAt\n    overdue\n    position\n    createdAt\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query Tasks($status: TaskStatus!, $search: String, $sort: SortMode, $first: Int, $after: String) {\n    tasks(status: $status, search: $search, sort: $sort, first: $first, after: $after) {\n      edges {\n        cursor\n        node {\n          ...TaskFields\n        }\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n    }\n  }\n"): (typeof documents)["\n  query Tasks($status: TaskStatus!, $search: String, $sort: SortMode, $first: Int, $after: String) {\n    tasks(status: $status, search: $search, sort: $sort, first: $first, after: $after) {\n      edges {\n        cursor\n        node {\n          ...TaskFields\n        }\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query TaskCounts($search: String) {\n    taskCounts(search: $search) {\n      total\n      pending\n      completed\n    }\n  }\n"): (typeof documents)["\n  query TaskCounts($search: String) {\n    taskCounts(search: $search) {\n      total\n      pending\n      completed\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation CreateTask(\n    $title: String!\n    $description: String\n    $priority: TaskPriority\n    $dueOn: ISO8601Date\n  ) {\n    createTask(title: $title, description: $description, priority: $priority, dueOn: $dueOn) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"): (typeof documents)["\n  mutation CreateTask(\n    $title: String!\n    $description: String\n    $priority: TaskPriority\n    $dueOn: ISO8601Date\n  ) {\n    createTask(title: $title, description: $description, priority: $priority, dueOn: $dueOn) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation UpdateTask(\n    $id: ID!\n    $title: String\n    $description: String\n    $priority: TaskPriority\n    $dueOn: ISO8601Date\n  ) {\n    updateTask(\n      id: $id\n      title: $title\n      description: $description\n      priority: $priority\n      dueOn: $dueOn\n    ) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"): (typeof documents)["\n  mutation UpdateTask(\n    $id: ID!\n    $title: String\n    $description: String\n    $priority: TaskPriority\n    $dueOn: ISO8601Date\n  ) {\n    updateTask(\n      id: $id\n      title: $title\n      description: $description\n      priority: $priority\n      dueOn: $dueOn\n    ) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation CompleteTask($id: ID!) {\n    completeTask(id: $id) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"): (typeof documents)["\n  mutation CompleteTask($id: ID!) {\n    completeTask(id: $id) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ReopenTask($id: ID!) {\n    reopenTask(id: $id) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"): (typeof documents)["\n  mutation ReopenTask($id: ID!) {\n    reopenTask(id: $id) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation DeleteTask($id: ID!) {\n    deleteTask(id: $id) {\n      __typename\n      task {\n        __typename\n        id\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"): (typeof documents)["\n  mutation DeleteTask($id: ID!) {\n    deleteTask(id: $id) {\n      __typename\n      task {\n        __typename\n        id\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation RestoreTask($id: ID!) {\n    restoreTask(id: $id) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"): (typeof documents)["\n  mutation RestoreTask($id: ID!) {\n    restoreTask(id: $id) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation UpdatePreferences($sortMode: SortMode!) {\n    updatePreferences(sortMode: $sortMode) {\n      __typename\n      user {\n        __typename\n        id\n        sortMode\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"): (typeof documents)["\n  mutation UpdatePreferences($sortMode: SortMode!) {\n    updatePreferences(sortMode: $sortMode) {\n      __typename\n      user {\n        __typename\n        id\n        sortMode\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"];
 
 export function graphql(source: string) {
   return (documents as any)[source] ?? {};

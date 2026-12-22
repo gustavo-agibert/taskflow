@@ -12,6 +12,11 @@ Rails.application.configure do
   config.active_job.queue_adapter = :async
   config.action_controller.allow_forgery_protection = true
 
+  # Each spec signs up a fresh user from 127.0.0.1, so the real limits
+  # (10 sign-ups an hour per IP) would trip after a few local runs. The
+  # limiter still runs; it's just roomier.
+  config.x.rate_limit_multiplier = 100
+
   # Throwaway key: this environment never holds real data.
   config.secret_key_base = "e2e-only-not-a-secret"
 end

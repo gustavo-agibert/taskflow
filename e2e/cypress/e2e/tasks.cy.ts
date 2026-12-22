@@ -1,0 +1,89 @@
+// The task list against the real API: create, edit, complete, filter,
+// search, delete + undo, and the saved sort preference.
+describe("tasks", () => {
+  beforeEach(() => {
+    cy.signUpAndSignIn();
+    cy.visit("/tasks");
+    cy.findByText("No tasks yet");
+  });
+
+  const add = (title: string, priority = "MEDIUM") => {
+    cy.findByRole("combobox", { name: "Priority" }).select(priority);
+    cy.findByRole("textbox", { name: "New task title" }).type(
+      `${title}{enter}`,
+    );
+    cy.findByRole("list", { name: "Tasks" }).within(() => cy.findByText(title));
+  };
+  const titles = () =>
+    cy
+      .findByRole("list", { name: "Tasks" })
+      .find("[data-test=task] p:first-of-type");
+
+  it("creates, edits, completes, filters and searches tasks", () => {
+    add("Buy milk");
+    add("Write report", "HIGH");
+    titles().first().should("have.text", "Write report"); // newest first
+    cy.get("[data-test=count-all]").should("have.text", "2");
+
+    cy.findByRole("button", { name: 'Edit "Buy milk"' }).click();
+    cy.findByLabelText("Title").clear().type("Buy oat milk");
+    cy.findByLabelText("Description").type("The barista one");
+    cy.findByRole("button", { name: "Save" }).click();
+    cy.findByText("The barista one");
+
+    cy.findByRole("checkbox", {
+      name: 'Mark "Buy oat milk" as completed',
+    }).click();
+    cy.findByRole("checkbox", {
+      name: 'Mark "Buy oat milk" as pending',
+    }).should("have.attr", "aria-checked", "true");
+    cy.get("[data-test=count-completed]").should("have.text", "1");
+
+    cy.findByRole("link", { name: /Pending/ }).click();
+    cy.location("search").should("eq", "?status=pending");
+    titles().should("have.length", 1).and("have.text", "Write report");
+
+    cy.findByRole("link", { name: /Completed/ }).click();
+    titles().should("have.length", 1).and("have.text", "Buy oat milk");
+
+    cy.findByRole("link", { name: /All/ }).click();
+    cy.findByRole("searchbox", { name: "Search tasks" }).type("report");
+    cy.location("search").should("eq", "?q=report");
+    titles().should("have.length", 1).and("have.text", "Write report");
+
+    // The URL is the state: a reload shows the same view.
+    cy.reload();
+    titles().should("have.length", 1).and("have.text", "Write report");
+  });
+
+  it("deletes a task and brings it back with undo", () => {
+    add("Buy milk");
+    cy.findByRole("button", { name: 'Delete "Buy milk"' }).click();
+    cy.findByText("No tasks yet");
+    cy.findByRole("button", { name: "Undo" }).click();
+    titles().should("have.text", "Buy milk");
+  });
+
+  it("remembers the sort order across reloads", () => {
+    add("Low one", "LOW");
+    add("High one", "HIGH");
+    titles().first().should("have.text", "High one");
+
+    cy.findByRole("combobox", { name: "Sort" }).select("Priority");
+    add("Medium one");
+    titles().should(($p) =>
+      expect($p.toArray().map((p) => p.textContent)).to.deep.eq([
+        "High one",
+        "Medium one",
+        "Low one",
+      ]),
+    );
+
+    cy.reload();
+    cy.findByRole("combobox", { name: "Sort" }).should(
+      "have.value",
+      "PRIORITY",
+    );
+    titles().first().should("have.text", "High one");
+  });
+});

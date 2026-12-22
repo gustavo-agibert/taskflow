@@ -1,0 +1,85 @@
+import type { ApolloCache, Reference } from '@apollo/client'
+import type { SortMode, TaskStatus } from '@/gql/graphql'
+
+// Apollo keeps one `tasks` list per (status, search, sort) combination
+// (see createCache). After a mutation, every cached list has to be brought
+// in line. Where the right answer is known locally we patch the list, so the
+// UI updates instantly (and optimistically). Where it isn't (e.g. where does
+// a re-opened task land in a due-date-sorted list?) the list is dropped and
+// refetched the next time it is shown, rather than guessing.
+
+type ListKey = { status: TaskStatus; search?: string | null; sort?: SortMode | null }
+
+export type TaskListChange =
+  // A new or restored task, which the API puts at the top of these sorts.
+  | { kind: 'added'; ref: Reference; completed: boolean; topOf: ReadonlyArray<SortMode> }
+  | { kind: 'removed'; id: string }
+  | { kind: 'statusChanged'; id: string; completed: boolean }
+  // Fields that can change a task's place in a sorted or searched list.
+  | { kind: 'edited'; id: string }
+
+export function parseListKey(storeFieldName: string): ListKey | null {
+  const start = storeFieldName.indexOf(':')
+  if (start === -1) return null
+  try {
+    return JSON.parse(storeFieldName.slice(start + 1)) as ListKey
+  } catch {
+    return null
+  }
+}
+
+const accepts = (status: TaskStatus, completed: boolean) =>
+  status === 'ALL' || (status === 'COMPLETED') === completed
+
+type Edge = { __typename?: string; cursor: string; node: Reference }
+type Connection = { edges: Edge[]; pageInfo: unknown }
+
+export function updateTaskLists(cache: ApolloCache, change: TaskListChange) {
+  cache.modify({
+    id: 'ROOT_QUERY',
+    fields: {
+      tasks(stored, { storeFieldName, readField, DELETE }) {
+        const key = parseListKey(storeFieldName)
+        const existing = stored as Connection | undefined // shape written by relayStylePagination
+        if (!key || !existing?.edges) return stored
+
+        const idOf = (edge: Edge) => readField<string>('id', edge.node)
+        const without = (id: string) => ({
+          ...existing,
+          edges: existing.edges.filter((e) => idOf(e) !== id),
+        })
+        const contains = (id: string) => existing.edges.some((e) => idOf(e) === id)
+
+        switch (change.kind) {
+          case 'removed':
+            return without(change.id)
+
+          case 'edited':
+            // The title or due date may now (not) match, or move the task.
+            return key.search || key.sort === 'DUE_DATE' || key.sort === 'PRIORITY'
+              ? DELETE
+              : existing
+
+          case 'statusChanged': {
+            const belongs = accepts(key.status, change.completed)
+            if (contains(change.id)) return belongs ? existing : without(change.id)
+            // Joins a list (e.g. COMPLETED) at a position only the server knows.
+            return belongs ? DELETE : existing
+          }
+
+          case 'added': {
+            if (!accepts(key.status, change.completed)) return existing
+            const id = readField<string>('id', change.ref)
+            if (id && contains(id)) return existing
+            const atTop = !key.search && key.sort != null && change.topOf.includes(key.sort)
+            if (!atTop) return DELETE
+            return {
+              ...existing,
+              edges: [{ __typename: 'TaskEdge', cursor: '', node: change.ref }, ...existing.edges],
+            }
+          }
+        }
+      },
+    },
+  })
+}

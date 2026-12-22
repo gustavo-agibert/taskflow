@@ -9,7 +9,10 @@ const config: CodegenConfig = {
   generates: {
     './src/gql/': {
       preset: 'client',
-      presetConfig: { fragmentMasking: { unmaskFunctionName: 'getFragmentData' } },
+      // Fragments are still colocated with the components that use them, but
+      // not masked: optimistic responses and cache writes then type-check
+      // against plain objects.
+      presetConfig: { fragmentMasking: false },
       config: {
         useTypeImports: true,
         enumsAsTypes: true,
