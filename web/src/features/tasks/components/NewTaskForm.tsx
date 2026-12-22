@@ -44,6 +44,8 @@ export function NewTaskForm() {
       <FormError message={errors.root?.server?.message} />
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input
+          id="new-task-title"
+          aria-keyshortcuts="n"
           aria-label="New task title"
           placeholder="Add a task…"
           autoComplete="off"

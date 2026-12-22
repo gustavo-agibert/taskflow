@@ -505,3 +505,99 @@ describe('task actions', () => {
     expect(screen.getByText('The barista one')).toBeInTheDocument()
   })
 })
+
+describe('keyboard shortcuts', () => {
+  const page = () => [signedIn, countsMock(1, 1), listMock([task('1', 'Buy milk')])]
+  // In <main>: toasts left by earlier tests may mention the same title.
+  const loaded = async () => within(await screen.findByRole('main')).findByText('Buy milk')
+
+  it('focuses the new-task field with n and the search with /', async () => {
+    renderApp('/tasks', page())
+    await loaded()
+
+    await userEvent.keyboard('n')
+    expect(screen.getByRole('textbox', { name: 'New task title' })).toHaveFocus()
+    expect(screen.getByRole('textbox', { name: 'New task title' })).toHaveValue('')
+
+    await userEvent.click(document.body)
+    await userEvent.keyboard('/')
+    expect(screen.getByRole('searchbox', { name: 'Search tasks' })).toHaveFocus()
+  })
+
+  it('switches the filter with 1, 2 and 3', async () => {
+    const { router } = renderApp('/tasks', [
+      ...page(),
+      listMock([], { status: 'PENDING' }),
+      listMock([], { status: 'COMPLETED' }),
+    ])
+    await loaded()
+
+    await userEvent.keyboard('2')
+    expect(router.state.location.search).toBe('?status=pending')
+    await userEvent.keyboard('3')
+    expect(router.state.location.search).toBe('?status=completed')
+    await userEvent.keyboard('1')
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('shows the list of shortcuts with ?', async () => {
+    renderApp('/tasks', page())
+    await loaded()
+
+    await userEvent.keyboard('?')
+    const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })
+    expect(within(dialog).getByText('New task')).toBeInTheDocument()
+
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('stays out of the way while typing', async () => {
+    const { router } = renderApp('/tasks', page())
+    await loaded()
+    const field = screen.getByRole('textbox', { name: 'New task title' })
+
+    await userEvent.type(field, 'n/2?')
+    expect(field).toHaveValue('n/2?')
+    expect(router.state.location.search).toBe('')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('ignores keys held with a modifier, and takes N with Caps Lock', async () => {
+    const { router } = renderApp('/tasks', page())
+    await loaded()
+
+    await userEvent.keyboard('{Control>}2{/Control}{Meta>}n{/Meta}')
+    expect(router.state.location.search).toBe('')
+    expect(screen.getByRole('textbox', { name: 'New task title' })).not.toHaveFocus()
+
+    await userEvent.keyboard('N')
+    expect(screen.getByRole('textbox', { name: 'New task title' })).toHaveFocus()
+  })
+
+  it('still works with a task checkbox focused', async () => {
+    const { router } = renderApp('/tasks', [...page(), listMock([], { status: 'PENDING' })])
+    await loaded()
+    screen.getByRole('checkbox', { name: 'Mark "Buy milk" as completed' }).focus()
+
+    await userEvent.keyboard('2')
+    expect(router.state.location.search).toBe('?status=pending')
+  })
+
+  it('can be turned off from the shortcuts dialog, and stays off', async () => {
+    const { router } = renderApp('/tasks', page())
+    await loaded()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Single-key shortcuts' }))
+    expect(localStorage.getItem('shortcuts')).toBe('off')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await userEvent.keyboard('2?')
+    expect(router.state.location.search).toBe('')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    localStorage.clear()
+  })
+})

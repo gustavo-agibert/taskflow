@@ -15,6 +15,8 @@ class GraphqlController < ApplicationController
 
   def execute
     session_cookie = SessionCookie.new(cookies: cookies, request: request)
+    @current_user = session_cookie.current_user
+    Sentry.set_user(id: @current_user.id) if @current_user && Sentry.initialized?
     # context[:current_user] is the single source of truth for "who is
     # asking"; signIn/signOut update it for later fields in the same request.
     result = TaskflowSchema.execute(
@@ -22,7 +24,7 @@ class GraphqlController < ApplicationController
       variables: prepare_variables(params[:variables]),
       operation_name: params[:operationName],
       context: {
-        current_user: session_cookie.current_user,
+        current_user: @current_user,
         session_cookie: session_cookie,
         request: request,
         client_id: client_id
@@ -38,6 +40,12 @@ class GraphqlController < ApplicationController
   def client_id
     value = request.headers["X-Client-Id"].to_s
     value if value.match?(/\A[\w-]{1,64}\z/)
+  end
+
+  # Extra fields for the request's log line (see config/initializers/lograge.rb).
+  def log_payload
+    # Client-supplied, so capped: one request can't bloat every log line.
+    { operation: params[:operationName].to_s.first(100).presence, user_id: @current_user&.id }.compact
   end
 
   # CSRF defense. The session cookie is SameSite=Lax, and on top of that we
