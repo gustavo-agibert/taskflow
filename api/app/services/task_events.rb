@@ -28,7 +28,7 @@ module TaskEvents
     TaskflowSchema.subscriptions.trigger(:task_events, {}, payload, scope: task.user)
   rescue StandardError => e
     Rails.logger.warn("[TaskEvents] #{payload[:kind]} for task #{task.id} not delivered: #{e.class}: #{e.message}")
-    Sentry.capture_exception(e) if defined?(Sentry) && Sentry.initialized?
+    Sentry.capture_exception(e) if Sentry.initialized?
   end
   private_class_method :deliver
 end

@@ -1,53 +1,31 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect } from 'react'
+import { storedSetting } from './stored-setting'
 
 export type Theme = 'system' | 'light' | 'dark'
 
-const KEY = 'theme'
-const listeners = new Set<() => void>()
+// public/theme-init.js applies the same rule before first paint; keep the
+// key and values in step with it.
+const theme = storedSetting<Theme>('theme', ['system', 'light', 'dark'], 'system')
 const systemDark = () => window.matchMedia('(prefers-color-scheme: dark)')
 
-function read(): Theme {
-  try {
-    const value = localStorage.getItem(KEY)
-    return value === 'light' || value === 'dark' ? value : 'system'
-  } catch {
-    return 'system' // storage blocked: follow the OS
-  }
-}
-
-export function applyTheme(theme: Theme = read()) {
-  const dark = theme === 'dark' || (theme === 'system' && systemDark().matches)
+export function applyTheme(value: Theme = theme.get()) {
+  const dark = value === 'dark' || (value === 'system' && systemDark().matches)
   document.documentElement.classList.toggle('dark', dark)
 }
 
-export function setTheme(theme: Theme) {
-  try {
-    if (theme === 'system') localStorage.removeItem(KEY)
-    else localStorage.setItem(KEY, theme)
-  } catch {
-    // Not saved, but still applied for this page.
-  }
-  applyTheme(theme)
-  listeners.forEach((notify) => notify())
-}
-
-const subscribe = (notify: () => void) => {
-  listeners.add(notify)
-  return () => listeners.delete(notify)
-}
-
-// System / light / dark, saved per browser. index.html applies it before
-// first paint; this keeps it applied when the OS setting changes.
+// System / light / dark, saved per browser and shared by its tabs.
 export function useTheme() {
-  const theme = useSyncExternalStore(subscribe, read, () => 'system' as const)
+  const value = theme.use()
 
+  // Applied on every change, including one made in another tab.
   useEffect(() => {
-    if (theme !== 'system') return
+    applyTheme(value)
+    if (value !== 'system') return
     const media = systemDark()
     const follow = () => applyTheme('system')
     media.addEventListener('change', follow)
     return () => media.removeEventListener('change', follow)
-  }, [theme])
+  }, [value])
 
-  return [theme, useCallback((next: Theme) => setTheme(next), [])] as const
+  return [value, useCallback((next: Theme) => theme.set(next), [])] as const
 }

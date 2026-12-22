@@ -1,6 +1,6 @@
-import * as Sentry from '@sentry/react'
-import type { ReactNode } from 'react'
+import { Component, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
+import { reportError } from '@/lib/sentry'
 
 function Fallback() {
   return (
@@ -18,7 +18,20 @@ function Fallback() {
 }
 
 // Last line of defence for render errors: a friendly page instead of a
-// blank one, and a report to Sentry when it's configured (a no-op otherwise).
-export function AppErrorBoundary({ children }: { children: ReactNode }) {
-  return <Sentry.ErrorBoundary fallback={<Fallback />}>{children}</Sentry.ErrorBoundary>
+// blank one, and a report to Sentry when it's configured (a no-op
+// otherwise). Hand-written so the Sentry SDK stays out of the main bundle.
+export class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch(error: unknown) {
+    reportError(error)
+  }
+
+  render() {
+    return this.state.failed ? <Fallback /> : this.props.children
+  }
 }

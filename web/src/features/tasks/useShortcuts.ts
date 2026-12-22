@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useSearchParams } from 'react-router'
+import { storedSetting } from '@/lib/stored-setting'
 
 const FILTER_KEYS: Record<string, string | null> = { '1': null, '2': 'pending', '3': 'completed' }
 
@@ -13,14 +14,31 @@ export const SHORTCUTS = [
   { keys: ['Esc'], label: 'Cancel editing, close dialogs' },
 ] as const
 
-// Typing in a field, or holding a modifier (browser and OS shortcuts),
-// never triggers an app shortcut.
+// Single-character shortcuts can fire by accident (speech input dictating
+// "two", a stray key), so people can turn them off (WCAG 2.1.4). On by
+// default; the switch is in the shortcuts dialog. Saved per browser.
+export const shortcutsSetting = storedSetting<'on' | 'off'>('shortcuts', ['on', 'off'], 'on')
+
+// Where keys belong to something else: text entry, and widgets that use
+// letters and digits themselves (menus' typeahead, dialogs, listboxes).
+// Checkboxes and radios don't take text, so shortcuts still work there.
+const OWNS_KEYS = [
+  'input:not([type="checkbox"]):not([type="radio"])',
+  'textarea',
+  'select',
+  '[contenteditable=""]',
+  '[contenteditable="true"]',
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[role="menu"]',
+  '[role="listbox"]',
+].join(', ')
+
+// Holding a modifier means a browser or OS shortcut, never an app one.
 function ignored(event: KeyboardEvent) {
   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return true
   const target = event.target as HTMLElement | null
-  return !!target?.closest(
-    'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"]',
-  )
+  return !!target?.closest?.(OWNS_KEYS)
 }
 
 function focus(id: string) {
@@ -35,12 +53,12 @@ export function useShortcuts({ onHelp }: { onHelp: () => void }) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (ignored(event)) return
+      if (shortcutsSetting.get() === 'off' || ignored(event)) return
       let handled = true
-      if (event.key === 'n') handled = focus('new-task-title')
+      if (event.key.toLowerCase() === 'n') handled = focus('new-task-title')
       else if (event.key === '/') handled = focus('task-search')
       else if (event.key === '?') onHelp()
-      else if (event.key in FILTER_KEYS) {
+      else if (Object.hasOwn(FILTER_KEYS, event.key)) {
         const status = FILTER_KEYS[event.key]
         setParams((params) => {
           const next = new URLSearchParams(params)

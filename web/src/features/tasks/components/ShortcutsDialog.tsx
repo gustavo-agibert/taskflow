@@ -5,8 +5,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Kbd } from '@/components/ui/kbd'
-import { SHORTCUTS } from '../useShortcuts'
+import { Label } from '@/components/ui/label'
+import { SHORTCUTS, shortcutsSetting } from '../useShortcuts'
 
 export function ShortcutsDialog({
   open,
@@ -15,6 +17,8 @@ export function ShortcutsDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const enabled = shortcutsSetting.use() === 'on'
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -36,6 +40,18 @@ export function ShortcutsDialog({
             </div>
           ))}
         </dl>
+        <Label className="mt-2 flex items-center gap-2 text-sm font-normal">
+          <Checkbox
+            checked={enabled}
+            onCheckedChange={(checked) => shortcutsSetting.set(checked ? 'on' : 'off')}
+          />
+          Single-key shortcuts
+        </Label>
+        {!enabled && (
+          <p className="text-muted-foreground text-sm">
+            Off: the keyboard button in the header still opens this list.
+          </p>
+        )}
       </DialogContent>
     </Dialog>
   )

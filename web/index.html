@@ -5,16 +5,8 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TaskFlow</title>
-    <!-- Applies the saved theme before first paint, so dark mode never
-         flashes light. Mirrors src/lib/theme.ts. -->
-    <script>
-      try {
-        var t = localStorage.getItem('theme')
-        var dark =
-          t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
-        document.documentElement.classList.toggle('dark', dark)
-      } catch (e) {}
-    </script>
+    <!-- Blocking on purpose: sets the theme before anything paints. -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

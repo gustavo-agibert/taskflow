@@ -44,4 +44,15 @@ describe('theme', () => {
       window.matchMedia = original
     }
   })
+
+  it('follows a change made in another tab', () => {
+    const { result } = renderHook(() => useTheme())
+    localStorage.setItem('theme', 'dark') // what the other tab wrote
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'theme', newValue: 'dark' }))
+    })
+
+    expect(result.current[0]).toBe('dark')
+    expect(isDark()).toBe(true)
+  })
 })
