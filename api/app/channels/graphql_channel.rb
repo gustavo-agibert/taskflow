@@ -17,6 +17,9 @@ class GraphqlChannel < ApplicationCable::Channel
   def subscribed
     @subscription_ids = []
     @fingerprints = Set.new
+    @pending_replies = []
+    @streams_requested = 0
+    @streams_confirmed = 0
     reject if connection.subscriptions.identifiers.size > MAX_CHANNELS_PER_CONNECTION
   end
 
@@ -40,9 +43,10 @@ class GraphqlChannel < ApplicationCable::Channel
     fingerprint = [ data["query"].to_s, data["operationName"], variables ].hash
     return refuse("Already subscribed") unless @fingerprints.add?(fingerprint)
 
+    streams_before = streams.size
     result = query.result
     @subscription_ids << result.context[:subscription_id] if result.context[:subscription_id]
-    transmit({ result: result.to_h, more: result.subscription? })
+    reply_when_streaming({ result: result.to_h, more: result.subscription? }, streams.size - streams_before)
   rescue RateLimiter::Exceeded
     refuse("Too many requests", code: "RATE_LIMITED")
   end
@@ -57,6 +61,38 @@ class GraphqlChannel < ApplicationCable::Channel
   end
 
   private
+
+  # The client takes the reply as "events flow from now on". stream_from
+  # only *starts* the Redis SUBSCRIBE (on Action Cable's event loop), so a
+  # reply sent right away would open a gap where events are lost. Rails
+  # waits for the same thing before confirming a channel; this extends it to
+  # the reply, with running totals: each reply waits until as many streams
+  # are confirmed as had been requested when it was made.
+  def reply_when_streaming(reply, new_streams)
+    send_now = stream_lock.synchronize do
+      @streams_requested += new_streams
+      # Confirmations may already be in (they run on another thread).
+      next true if @streams_confirmed >= @streams_requested
+
+      @pending_replies << [ reply, @streams_requested ]
+      false
+    end
+    transmit(reply) if send_now
+  end
+
+  # Called by Action Cable once per stream, when Redis confirms it (and once
+  # when the channel subscribes, before any stream: not counted).
+  def ensure_confirmation_sent
+    super
+    ready = stream_lock.synchronize do
+      @streams_confirmed += 1 if @streams_confirmed < streams.size
+      done, @pending_replies = @pending_replies.partition { |_, needed| needed <= @streams_confirmed }
+      done.map(&:first)
+    end
+    ready.each { transmit(_1) }
+  end
+
+  def stream_lock = (@stream_lock ||= Mutex.new)
 
   def refuse(message, code: "BAD_REQUEST")
     transmit({ result: { errors: [ { message: message, extensions: { code: code } } ] }, more: false })

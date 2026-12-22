@@ -3,6 +3,18 @@ require "test_helper"
 class GraphqlChannelTest < ActionCable::Channel::TestCase
   SUBSCRIBE = "subscription { taskEvents { kind afterId task { id title } } }"
 
+  # The test stub records streams but never confirms them; Redis does,
+  # once its SUBSCRIBE succeeds. This confirms each one at once.
+  CONFIRM_AT_ONCE = Module.new do
+    def stream_from(...)
+      super.tap { ensure_confirmation_sent }
+    end
+  end
+
+  def subscribe(...)
+    super.tap { subscription.singleton_class.prepend(CONFIRM_AT_ONCE) unless @slow_redis }
+  end
+
   setup do
     @user = users(:one)
     stub_connection current_user: @user, current_session: @user.sessions.create!
@@ -27,6 +39,21 @@ class GraphqlChannelTest < ActionCable::Channel::TestCase
       assert_equal "Only subscriptions are supported on this channel", message.dig("result", "errors", 0, "message")
     end
     assert @user.sessions.exists?, "the mutation must not have run"
+  end
+
+  test "replies only once Redis confirms every new stream, so no event falls in a gap" do
+    unsubscribe
+    @slow_redis = true
+    subscribe
+
+    perform :execute, "query" => SUBSCRIBE
+    assert_equal 2, subscription.streams.size # the subscription's and the event stream
+    assert_nil transmissions.last, "replied before the streams were live"
+
+    subscription.send(:ensure_confirmation_sent)
+    assert_nil transmissions.last
+    subscription.send(:ensure_confirmation_sent)
+    assert transmissions.sole["more"]
   end
 
   def last_error = transmissions.last.dig("result", "errors", 0, "message")

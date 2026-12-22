@@ -1,6 +1,8 @@
 import { gql } from '@apollo/client'
 import { execute } from '@apollo/client/link'
 import { ActionCableLink } from './cable-link'
+import { setLiveStatus, useLiveStatus } from './live-status'
+import { renderHook } from '@testing-library/react'
 
 type Mixin = {
   connected: (this: { perform: typeof perform }) => void
@@ -78,6 +80,7 @@ describe('ActionCableLink', () => {
   it('emits results, skips the empty acknowledgement, and completes when the server is done', () => {
     const { next, complete } = subscribe(new ActionCableLink())
     mixin.received({ result: {}, more: true })
+    mixin.received({ result: { data: {} }, more: true }) // what graphql-ruby sends
     mixin.received({ result: { data: { taskEvents: { kind: 'CREATED' } } }, more: true })
     mixin.received({ result: { errors: [{ message: 'nope' }] }, more: false })
 
@@ -159,5 +162,28 @@ describe('ActionCableLink', () => {
 
     expect(unsubscribe).toHaveBeenCalledOnce()
     expect(disconnect).toHaveBeenCalledOnce()
+  })
+
+  it('reports live once the server acknowledges, and connecting after a drop', () => {
+    setLiveStatus('connecting')
+    const { result, rerender } = renderHook(() => useLiveStatus())
+    subscribe(new ActionCableLink())
+    mixin.received({ result: { data: {} }, more: true })
+    rerender()
+    expect(result.current).toBe('live')
+
+    mixin.disconnected({ willAttemptReconnect: true })
+    rerender()
+    expect(result.current).toBe('connecting')
+  })
+
+  it('is no longer live once the last subscription closes', () => {
+    const { result, rerender } = renderHook(() => useLiveStatus())
+    const { sub } = subscribe(new ActionCableLink())
+    mixin.received({ result: { data: {} }, more: true })
+    sub.unsubscribe()
+    rerender()
+
+    expect(result.current).toBe('connecting')
   })
 })
