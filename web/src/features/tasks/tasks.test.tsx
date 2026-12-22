@@ -1,0 +1,603 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { MockLink } from '@apollo/client/testing'
+import { CLIENT_ID } from '@/lib/client-id'
+import { renderApp } from '@/test/render'
+import { signedIn, user } from '@/test/mocks'
+import {
+  CompleteTaskMutation,
+  CreateTaskMutation,
+  DeleteTaskMutation,
+  RestoreTaskMutation,
+  TaskCountsQuery,
+  TaskEventsSubscription,
+  TasksQuery,
+  UpdateTaskMutation,
+} from './operations'
+
+const task = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
+  __typename: 'Task' as const,
+  id,
+  title,
+  description: null,
+  priority: 'MEDIUM',
+  dueOn: null,
+  completed: false,
+  completedAt: null,
+  overdue: false,
+  position: 1,
+  createdAt: '2026-12-20T10:00:00Z',
+  ...extra,
+})
+
+type T = ReturnType<typeof task>
+
+const listMock = (
+  tasks: T[],
+  {
+    status = 'ALL',
+    search = null as string | null,
+    after,
+    hasNextPage = false,
+    endCursor = null as string | null,
+  }: {
+    status?: string
+    search?: string | null
+    after?: string
+    hasNextPage?: boolean
+    endCursor?: string | null
+  } = {},
+): MockLink.MockedResponse => ({
+  request: {
+    query: TasksQuery,
+    variables: { status, search, sort: 'NEWEST', first: 25, ...(after ? { after } : {}) },
+  },
+  result: {
+    data: {
+      tasks: {
+        __typename: 'TaskConnection',
+        edges: tasks.map((node) => ({ __typename: 'TaskEdge', cursor: `c-${node.id}`, node })),
+        pageInfo: { __typename: 'PageInfo', hasNextPage, endCursor },
+      },
+    },
+  },
+})
+
+const countsMock = (
+  total: number,
+  pending: number,
+  search: string | null = null,
+): MockLink.MockedResponse => ({
+  request: { query: TaskCountsQuery, variables: { search } },
+  result: {
+    data: { taskCounts: { __typename: 'TaskCounts', total, pending, completed: total - pending } },
+  },
+  maxUsageCount: Number.POSITIVE_INFINITY,
+})
+
+const payload = (typename: string, field: string, value: unknown) => ({
+  data: { [field]: { __typename: typename, task: value, errors: [] } },
+})
+
+const rows = () => within(screen.getByRole('list', { name: 'Tasks' })).getAllByRole('listitem')
+
+describe('task list', () => {
+  it('lists tasks with priority and due date, and shows the counts', async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(2, 1),
+      listMock([
+        task('1', 'Buy milk', { priority: 'HIGH', dueOn: '2020-01-01', overdue: true }),
+        task('2', 'Write report', { completed: true }),
+      ]),
+    ])
+
+    expect(await screen.findByText('Buy milk')).toBeInTheDocument()
+    expect(screen.getByText('High')).toBeInTheDocument()
+    expect(screen.getByText(/overdue/)).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Mark "Write report" as pending' })).toBeChecked()
+    expect(await screen.findByRole('link', { name: /Pending\s*1/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /All\s*2/ })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('shows an empty state per filter', async () => {
+    renderApp('/tasks?status=completed', [
+      signedIn,
+      countsMock(0, 0),
+      listMock([], { status: 'COMPLETED' }),
+    ])
+    expect(await screen.findByText('Nothing completed yet')).toBeInTheDocument()
+  })
+
+  it('shows an error with a retry', async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(1, 1),
+      { ...listMock([]), result: undefined, error: new Error('Failed to fetch') },
+      listMock([task('1', 'Buy milk')]),
+    ])
+
+    expect(await screen.findByText("Couldn't load your tasks")).toBeInTheDocument()
+    expect(screen.queryByText('Failed to fetch')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Buy milk')).toBeInTheDocument()
+  })
+
+  it('loads the next page', async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(2, 2),
+      listMock([task('1', 'First')], { hasNextPage: true, endCursor: 'c-1' }),
+      listMock([task('2', 'Second')], { after: 'c-1' }),
+    ])
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }))
+
+    expect(await screen.findByText('Second')).toBeInTheDocument()
+    expect(rows().map((r) => r.textContent)).toEqual([
+      expect.stringContaining('First'),
+      expect.stringContaining('Second'),
+    ])
+    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
+  })
+
+  it('searches after the user stops typing, via the URL', async () => {
+    const { router } = renderApp('/tasks', [
+      signedIn,
+      countsMock(1, 1),
+      countsMock(0, 0, 'zzz'),
+      listMock([task('1', 'Buy milk')]),
+      listMock([], { search: 'zzz' }),
+    ])
+    await screen.findByText('Buy milk')
+
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search tasks' }), 'zzz')
+
+    expect(await screen.findByText('No tasks match “zzz”')).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?q=zzz')
+  })
+})
+
+describe('manual order', () => {
+  it('shows reorder handles only when sorting by "My order"', async () => {
+    renderApp('/tasks', [
+      { ...signedIn, result: { data: { me: { ...user, sortMode: 'MANUAL' } } } },
+      countsMock(1, 1),
+      {
+        ...listMock([task('1', 'Buy milk')]),
+        request: {
+          ...listMock([]).request,
+          variables: { status: 'ALL', search: null, sort: 'MANUAL', first: 25 },
+        },
+      },
+    ])
+    expect(await screen.findByRole('button', { name: 'Reorder "Buy milk"' })).toBeInTheDocument()
+  })
+
+  it('has no handles under other sorts', async () => {
+    renderApp('/tasks', [signedIn, countsMock(1, 1), listMock([task('1', 'Buy milk')])])
+    await screen.findByText('Buy milk')
+    expect(screen.queryByRole('button', { name: /Reorder/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('live updates', () => {
+  it('shows a task created in another tab, and refreshes the counts', async () => {
+    const elsewhere = task('9', 'Added on my phone')
+    renderApp(
+      '/tasks',
+      [
+        signedIn,
+        {
+          request: { query: TaskCountsQuery, variables: { search: null } },
+          result: vi
+            .fn()
+            .mockReturnValueOnce(countsMock(1, 1).result)
+            .mockReturnValue(countsMock(2, 2).result),
+          maxUsageCount: Number.POSITIVE_INFINITY,
+        },
+        listMock([task('1', 'Buy milk')]),
+        {
+          request: { query: TaskEventsSubscription },
+          result: {
+            data: {
+              taskEvents: {
+                __typename: 'TaskEvent',
+                kind: 'CREATED',
+                afterId: null,
+                origin: null,
+                task: elsewhere,
+              },
+            },
+          },
+          delay: 50,
+        },
+      ],
+      { live: true },
+    )
+
+    await waitFor(() => expect(rows()[0]).toHaveTextContent('Added on my phone'))
+    expect(await screen.findByRole('link', { name: /All\s*2/ })).toBeInTheDocument()
+  })
+
+  it('removes a task deleted in another tab', async () => {
+    renderApp(
+      '/tasks',
+      [
+        signedIn,
+        countsMock(2, 2),
+        listMock([task('1', 'Buy milk'), task('2', 'Walk dog')]),
+        {
+          request: { query: TaskEventsSubscription },
+          result: {
+            data: {
+              taskEvents: {
+                __typename: 'TaskEvent',
+                kind: 'DELETED',
+                afterId: null,
+                origin: null,
+                task: task('1', 'Buy milk'),
+              },
+            },
+          },
+          delay: 50,
+        },
+      ],
+      { live: true },
+    )
+
+    await screen.findByText('Walk dog')
+    await waitFor(() => expect(screen.queryByText('Buy milk')).not.toBeInTheDocument())
+  })
+
+  it("skips this tab's own echoes, which it applied already", async () => {
+    // A DELETED event from elsewhere removes the row (see above); the same
+    // event caused by this tab must change nothing.
+    renderApp(
+      '/tasks',
+      [
+        signedIn,
+        countsMock(1, 1),
+        listMock([task('1', 'Buy milk')]),
+        {
+          request: { query: TaskEventsSubscription },
+          result: {
+            data: {
+              taskEvents: {
+                __typename: 'TaskEvent',
+                kind: 'DELETED',
+                afterId: null,
+                origin: CLIENT_ID,
+                task: task('1', 'Buy milk'),
+              },
+            },
+          },
+          delay: 50,
+        },
+      ],
+      { live: true },
+    )
+
+    await screen.findByText('Buy milk')
+    await new Promise((r) => setTimeout(r, 200))
+    expect(screen.getByText('Buy milk')).toBeInTheDocument()
+  })
+})
+
+describe('list URL state', () => {
+  it('ignores unknown status values', async () => {
+    renderApp('/tasks?status=toString', [
+      signedIn,
+      countsMock(1, 1),
+      listMock([task('1', 'Buy milk')]),
+    ])
+    expect(await screen.findByText('Buy milk')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /All/ })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('keeps a trailing space while typing a multi-word search', async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(1, 1),
+      countsMock(0, 0, 'buy'),
+      countsMock(0, 0, 'buy milk'),
+      listMock([task('1', 'Buy milk')]),
+      listMock([], { search: 'buy' }),
+      listMock([], { search: 'buy milk' }),
+    ])
+    await screen.findByText('Buy milk')
+    const box = screen.getByRole('searchbox', { name: 'Search tasks' })
+
+    await userEvent.type(box, 'buy ')
+    await new Promise((r) => setTimeout(r, 400)) // let the debounce fire
+    await userEvent.type(box, 'milk')
+
+    expect(box).toHaveValue('buy milk')
+  })
+})
+
+describe('task actions', () => {
+  it('rolls back an optimistic change that fails', async () => {
+    renderApp('/tasks?status=pending', [
+      signedIn,
+      countsMock(1, 1),
+      listMock([task('1', 'Buy milk')], { status: 'PENDING' }),
+      {
+        request: { query: CompleteTaskMutation, variables: { id: '1' } },
+        error: new Error('Failed to fetch'),
+      },
+    ])
+
+    await userEvent.click(
+      await screen.findByRole('checkbox', { name: 'Mark "Buy milk" as completed' }),
+    )
+
+    expect(await screen.findByText(/Couldn't complete the task/)).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Mark "Buy milk" as completed' })).not.toBeChecked()
+  })
+
+  it('says so when the next page fails to load', async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(2, 2),
+      listMock([task('1', 'First')], { hasNextPage: true, endCursor: 'c-1' }),
+      { ...listMock([], { after: 'c-1' }), result: undefined, error: new Error('Failed to fetch') },
+    ])
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }))
+
+    expect(await screen.findByText(/Couldn't load more tasks/)).toBeInTheDocument()
+    expect(screen.getByText('First')).toBeInTheDocument()
+  })
+
+  it('adds a task to the top of the list', async () => {
+    const created = task('3', 'New one', { priority: 'HIGH' })
+    renderApp('/tasks', [
+      signedIn,
+      {
+        // 1 task at first; the refetch after the create sees 2.
+        request: { query: TaskCountsQuery, variables: { search: null } },
+        result: vi
+          .fn()
+          .mockReturnValueOnce(countsMock(1, 1).result)
+          .mockReturnValue(countsMock(2, 2).result),
+        maxUsageCount: Number.POSITIVE_INFINITY,
+      },
+      listMock([task('1', 'Buy milk')]),
+      {
+        request: {
+          query: CreateTaskMutation,
+          variables: { title: 'New one', description: null, priority: 'HIGH', dueOn: null },
+        },
+        result: payload('CreateTaskPayload', 'createTask', created),
+      },
+    ])
+    await screen.findByText('Buy milk')
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'New task title' }), 'New one')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Priority' }), 'HIGH')
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+
+    await waitFor(() => expect(rows()[0]).toHaveTextContent('New one'))
+    await waitFor(() => expect(rows()[0]).not.toHaveAttribute('aria-busy')) // saved, not optimistic
+    expect(await screen.findByRole('link', { name: /All\s*2/ })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'New task title' })).toHaveValue('')
+  })
+
+  it("keeps the text and shows the API's validation error", async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(0, 0),
+      listMock([]),
+      {
+        request: {
+          query: CreateTaskMutation,
+          variables: { title: 'x', description: null, priority: 'MEDIUM', dueOn: null },
+        },
+        result: {
+          data: {
+            createTask: {
+              __typename: 'CreateTaskPayload',
+              task: null,
+              errors: [
+                { __typename: 'UserError', path: ['title'], message: 'Title is not allowed' },
+              ],
+            },
+          },
+        },
+      },
+    ])
+    await screen.findByText('No tasks yet')
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'New task title' }), 'x{enter}')
+
+    expect(await screen.findByText('Title is not allowed')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'New task title' })).toHaveValue('x')
+  })
+
+  it('completes a task, which leaves the pending list', async () => {
+    renderApp('/tasks?status=pending', [
+      signedIn,
+      countsMock(2, 2),
+      listMock([task('1', 'Buy milk'), task('2', 'Walk dog')], { status: 'PENDING' }),
+      {
+        request: { query: CompleteTaskMutation, variables: { id: '1' } },
+        result: payload(
+          'CompleteTaskPayload',
+          'completeTask',
+          task('1', 'Buy milk', { completed: true }),
+        ),
+      },
+    ])
+
+    await userEvent.click(
+      await screen.findByRole('checkbox', { name: 'Mark "Buy milk" as completed' }),
+    )
+
+    await waitFor(() => expect(screen.queryByText('Buy milk')).not.toBeInTheDocument())
+    expect(screen.getByText('Walk dog')).toBeInTheDocument()
+  })
+
+  it('deletes a task and can undo it', async () => {
+    const milk = task('1', 'Buy milk')
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(1, 1),
+      listMock([milk]),
+      {
+        request: { query: DeleteTaskMutation, variables: { id: '1' } },
+        result: payload('DeleteTaskPayload', 'deleteTask', { __typename: 'Task', id: '1' }),
+      },
+      {
+        request: { query: RestoreTaskMutation, variables: { id: '1' } },
+        result: payload('RestoreTaskPayload', 'restoreTask', milk),
+      },
+      // A restored task keeps its creation date, so under "Newest first"
+      // only the server knows where it goes: the list is refetched.
+      listMock([milk]),
+    ])
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete "Buy milk"' }))
+    expect(await screen.findByText('No tasks yet')).toBeInTheDocument()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
+    expect(
+      await screen.findByRole('checkbox', { name: 'Mark "Buy milk" as completed' }),
+    ).toBeInTheDocument()
+  })
+
+  it('edits a task inline and cancels with Escape', async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(1, 1),
+      listMock([task('1', 'Buy milk')]),
+      {
+        request: {
+          query: UpdateTaskMutation,
+          variables: {
+            id: '1',
+            title: 'Buy oat milk',
+            description: 'The barista one',
+            priority: 'MEDIUM',
+            dueOn: null,
+          },
+        },
+        result: payload(
+          'UpdateTaskPayload',
+          'updateTask',
+          task('1', 'Buy oat milk', { description: 'The barista one' }),
+        ),
+      },
+    ])
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit "Buy milk"' }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('form', { name: 'Edit "Buy milk"' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit "Buy milk"' }))
+    const title = screen.getByLabelText('Title')
+    await userEvent.clear(title)
+    await userEvent.type(title, 'Buy oat milk')
+    await userEvent.type(screen.getByLabelText('Description'), 'The barista one')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText('Buy oat milk')).toBeInTheDocument()
+    expect(screen.getByText('The barista one')).toBeInTheDocument()
+  })
+})
+
+describe('keyboard shortcuts', () => {
+  const page = () => [signedIn, countsMock(1, 1), listMock([task('1', 'Buy milk')])]
+  // In <main>: toasts left by earlier tests may mention the same title.
+  const loaded = async () => within(await screen.findByRole('main')).findByText('Buy milk')
+
+  it('focuses the new-task field with n and the search with /', async () => {
+    renderApp('/tasks', page())
+    await loaded()
+
+    await userEvent.keyboard('n')
+    expect(screen.getByRole('textbox', { name: 'New task title' })).toHaveFocus()
+    expect(screen.getByRole('textbox', { name: 'New task title' })).toHaveValue('')
+
+    await userEvent.click(document.body)
+    await userEvent.keyboard('/')
+    expect(screen.getByRole('searchbox', { name: 'Search tasks' })).toHaveFocus()
+  })
+
+  it('switches the filter with 1, 2 and 3', async () => {
+    const { router } = renderApp('/tasks', [
+      ...page(),
+      listMock([], { status: 'PENDING' }),
+      listMock([], { status: 'COMPLETED' }),
+    ])
+    await loaded()
+
+    await userEvent.keyboard('2')
+    expect(router.state.location.search).toBe('?status=pending')
+    await userEvent.keyboard('3')
+    expect(router.state.location.search).toBe('?status=completed')
+    await userEvent.keyboard('1')
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('shows the list of shortcuts with ?', async () => {
+    renderApp('/tasks', page())
+    await loaded()
+
+    await userEvent.keyboard('?')
+    const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })
+    expect(within(dialog).getByText('New task')).toBeInTheDocument()
+
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('stays out of the way while typing', async () => {
+    const { router } = renderApp('/tasks', page())
+    await loaded()
+    const field = screen.getByRole('textbox', { name: 'New task title' })
+
+    await userEvent.type(field, 'n/2?')
+    expect(field).toHaveValue('n/2?')
+    expect(router.state.location.search).toBe('')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('ignores keys held with a modifier, and takes N with Caps Lock', async () => {
+    const { router } = renderApp('/tasks', page())
+    await loaded()
+
+    await userEvent.keyboard('{Control>}2{/Control}{Meta>}n{/Meta}')
+    expect(router.state.location.search).toBe('')
+    expect(screen.getByRole('textbox', { name: 'New task title' })).not.toHaveFocus()
+
+    await userEvent.keyboard('N')
+    expect(screen.getByRole('textbox', { name: 'New task title' })).toHaveFocus()
+  })
+
+  it('still works with a task checkbox focused', async () => {
+    const { router } = renderApp('/tasks', [...page(), listMock([], { status: 'PENDING' })])
+    await loaded()
+    screen.getByRole('checkbox', { name: 'Mark "Buy milk" as completed' }).focus()
+
+    await userEvent.keyboard('2')
+    expect(router.state.location.search).toBe('?status=pending')
+  })
+
+  it('can be turned off from the shortcuts dialog, and stays off', async () => {
+    const { router } = renderApp('/tasks', page())
+    await loaded()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Single-key shortcuts' }))
+    expect(localStorage.getItem('shortcuts')).toBe('off')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await userEvent.keyboard('2?')
+    expect(router.state.location.search).toBe('')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    localStorage.clear()
+  })
+})

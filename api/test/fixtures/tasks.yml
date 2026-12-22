@@ -1,0 +1,46 @@
+# User one: a small, varied list. User two: one task, to prove isolation.
+groceries:
+  user: one
+  title: Buy groceries
+  description: Milk, eggs and coffee
+  priority: 1
+  due_on: <%= Date.current + 1 %>
+  position: 0
+  created_at: <%= 3.days.ago %>
+
+report:
+  user: one
+  title: Write quarterly report
+  priority: 2
+  due_on: <%= Date.current - 2 %>
+  position: 1
+  created_at: <%= 2.days.ago %>
+
+dentist:
+  user: one
+  title: Book dentist appointment
+  priority: 0
+  completed_at: <%= 1.day.ago %>
+  position: 2
+  created_at: <%= 1.day.ago %>
+
+old_trash:
+  user: one
+  title: Deleted long ago
+  priority: 1
+  position: 3
+  discarded_at: <%= 40.days.ago %>
+
+recent_trash:
+  user: one
+  title: Deleted a moment ago
+  priority: 1
+  position: 4
+  discarded_at: <%= 1.minute.ago %>
+
+foreign:
+  user: two
+  title: Someone else's secret task
+  description: groceries for user two
+  priority: 2
+  position: 0

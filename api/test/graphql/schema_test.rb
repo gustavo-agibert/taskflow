@@ -10,3 +10,11 @@ class SchemaTest < ActiveSupport::TestCase
     assert_equal committed, current, "Schema changed: run `bin/rails graphql:schema:dump`"
   end
 end
+
+class SchemaResolveTypeTest < ActiveSupport::TestCase
+  test "resolves known models and refuses unknown objects" do
+    assert_equal Types::TaskType, TaskflowSchema.resolve_type(nil, Task.new, {}).first
+    assert_equal Types::UserType, TaskflowSchema.resolve_type(nil, User.new, {}).first
+    assert_raises(GraphQL::RequiredImplementationMissingError) { TaskflowSchema.resolve_type(nil, Object.new, {}) }
+  end
+end

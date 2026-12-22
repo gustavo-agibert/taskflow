@@ -24,13 +24,43 @@ module ActiveSupport
     end
 
     fixtures :all
+
+    # Rate-limit counters live in the cache; start every test from zero.
+    setup { Rails.cache.clear }
   end
 end
 
-# Helpers for exercising the GraphQL schema directly (fast, no HTTP).
-module GraphqlTestHelper
-  def execute_graphql(query, variables: {}, context: {})
-    result = TaskflowSchema.execute(query, variables: variables, context: context)
-    result.to_h.deep_symbolize_keys
+# Runs operations through the real HTTP endpoint, so cookies, the JSON-only
+# CSRF guard and the controller context are all exercised.
+module GraphqlRequestHelper
+  def graphql(query, variables: {})
+    post "/graphql", params: { query: query, variables: variables }, as: :json
+    response.parsed_body
+  end
+
+  def gid(record)
+    TaskflowSchema.id_from_object(record, "Types::#{record.class.name}Type".constantize, {})
+  end
+
+  def sign_in_as(user, password: "password")
+    body = graphql(<<~GQL, variables: { email: user.email_address, password: password })
+      mutation($email: String!, $password: String!) {
+        signIn(emailAddress: $email, password: $password) { user { id } errors { message } }
+      }
+    GQL
+    assert_empty body.dig("data", "signIn", "errors"), "sign in failed"
   end
 end
+
+ActiveSupport.on_load(:action_dispatch_integration_test) { include GraphqlRequestHelper }
+
+# Fail any request in an integration test that triggers an N+1 query.
+# Scoped per request: separate requests in one test are not an N+1.
+require "prosopite"
+Prosopite.raise = true
+module DetectNPlusOne
+  def process(...)
+    Prosopite.scan { super }
+  end
+end
+ActiveSupport.on_load(:action_dispatch_integration_test) { prepend DetectNPlusOne }
