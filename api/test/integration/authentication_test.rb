@@ -1,6 +1,7 @@
 require "test_helper"
 
 class AuthenticationTest < ActionDispatch::IntegrationTest
+  include ActionCable::TestHelper
   SIGN_UP = <<~GQL
     mutation($email: String!, $password: String!, $confirmation: String!) {
       signUp(emailAddress: $email, password: $password, passwordConfirmation: $confirmation) {
@@ -164,5 +165,14 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
 
     assert_response :unsupported_media_type
     assert_match(/application\/json/, response.parsed_body.dig("errors", 0, "message"))
+  end
+
+  test "signing out closes this browser's live-update sockets, and only those" do
+    sign_in_as users(:one)
+    session = users(:one).sessions.order(:id).last
+    # Rails names the internal channel from the sorted identifiers.
+    identifier = [ users(:one), session ].map(&:to_gid_param).sort.join(":")
+
+    assert_broadcasts("action_cable/#{identifier}", 1) { graphql(SIGN_OUT) }
   end
 end

@@ -265,6 +265,13 @@ enum SortMode {
   PRIORITY
 }
 
+type Subscription {
+  """
+  Changes to your tasks made anywhere: other tabs, other devices.
+  """
+  taskEvents: TaskEvent!
+}
+
 type Task implements Node {
   completed: Boolean!
   completedAt: ISO8601DateTime
@@ -333,6 +340,48 @@ type TaskEdge {
   The item at the end of the edge.
   """
   node: Task
+}
+
+"""
+A change to one of the signed-in user's tasks, made in any tab or device.
+"""
+type TaskEvent {
+  """
+  MOVED only: the task it now follows; null for the top.
+  """
+  afterId: ID
+  kind: TaskEventKind!
+
+  """
+  The browser tab that made the change (its X-Client-Id), so that tab can skip its own echo.
+  """
+  origin: String
+
+  """
+  The task as it is now (deleted tasks included).
+  """
+  task: Task!
+}
+
+"""
+What happened to a task. Each maps to one cache rule on the client.
+"""
+enum TaskEventKind {
+  COMPLETED
+  CREATED
+  DELETED
+
+  """
+  Reordered in the manual order; see afterId.
+  """
+  MOVED
+  REOPENED
+  RESTORED
+
+  """
+  Title, description, priority or due date changed.
+  """
+  UPDATED
 }
 
 enum TaskPriority {

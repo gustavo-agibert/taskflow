@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { useSession, useSignOut } from '@/features/auth/useSession'
+import { LiveSync } from './components/LiveSync'
 import { NewTaskForm } from './components/NewTaskForm'
 import { SearchBox } from './components/SearchBox'
 import { SortSelect } from './components/SortSelect'
@@ -16,6 +17,7 @@ export function TasksPage() {
 
   return (
     <div className="min-h-svh">
+      <LiveSync />
       <header className="border-b">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
           <span className="font-semibold tracking-tight">TaskFlow</span>

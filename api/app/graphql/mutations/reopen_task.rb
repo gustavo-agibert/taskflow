@@ -5,7 +5,7 @@ module Mutations
     argument :id, ID, required: true
 
     def resolve(id:)
-      { task: find_task!(id).reopen!, errors: [] }
+      published(:reopened, find_task!(id).reopen!)
     end
   end
 end

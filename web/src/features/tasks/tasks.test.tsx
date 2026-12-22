@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { MockLink } from '@apollo/client/testing'
+import { CLIENT_ID } from '@/lib/client-id'
 import { renderApp } from '@/test/render'
 import { signedIn, user } from '@/test/mocks'
 import {
@@ -9,6 +10,7 @@ import {
   DeleteTaskMutation,
   RestoreTaskMutation,
   TaskCountsQuery,
+  TaskEventsSubscription,
   TasksQuery,
   UpdateTaskMutation,
 } from './operations'
@@ -176,6 +178,109 @@ describe('manual order', () => {
     renderApp('/tasks', [signedIn, countsMock(1, 1), listMock([task('1', 'Buy milk')])])
     await screen.findByText('Buy milk')
     expect(screen.queryByRole('button', { name: /Reorder/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('live updates', () => {
+  it('shows a task created in another tab, and refreshes the counts', async () => {
+    const elsewhere = task('9', 'Added on my phone')
+    renderApp(
+      '/tasks',
+      [
+        signedIn,
+        {
+          request: { query: TaskCountsQuery, variables: { search: null } },
+          result: vi
+            .fn()
+            .mockReturnValueOnce(countsMock(1, 1).result)
+            .mockReturnValue(countsMock(2, 2).result),
+          maxUsageCount: Number.POSITIVE_INFINITY,
+        },
+        listMock([task('1', 'Buy milk')]),
+        {
+          request: { query: TaskEventsSubscription },
+          result: {
+            data: {
+              taskEvents: {
+                __typename: 'TaskEvent',
+                kind: 'CREATED',
+                afterId: null,
+                origin: null,
+                task: elsewhere,
+              },
+            },
+          },
+          delay: 50,
+        },
+      ],
+      { live: true },
+    )
+
+    await waitFor(() => expect(rows()[0]).toHaveTextContent('Added on my phone'))
+    expect(await screen.findByRole('link', { name: /All\s*2/ })).toBeInTheDocument()
+  })
+
+  it('removes a task deleted in another tab', async () => {
+    renderApp(
+      '/tasks',
+      [
+        signedIn,
+        countsMock(2, 2),
+        listMock([task('1', 'Buy milk'), task('2', 'Walk dog')]),
+        {
+          request: { query: TaskEventsSubscription },
+          result: {
+            data: {
+              taskEvents: {
+                __typename: 'TaskEvent',
+                kind: 'DELETED',
+                afterId: null,
+                origin: null,
+                task: task('1', 'Buy milk'),
+              },
+            },
+          },
+          delay: 50,
+        },
+      ],
+      { live: true },
+    )
+
+    await screen.findByText('Walk dog')
+    await waitFor(() => expect(screen.queryByText('Buy milk')).not.toBeInTheDocument())
+  })
+
+  it("skips this tab's own echoes, which it applied already", async () => {
+    // A DELETED event from elsewhere removes the row (see above); the same
+    // event caused by this tab must change nothing.
+    renderApp(
+      '/tasks',
+      [
+        signedIn,
+        countsMock(1, 1),
+        listMock([task('1', 'Buy milk')]),
+        {
+          request: { query: TaskEventsSubscription },
+          result: {
+            data: {
+              taskEvents: {
+                __typename: 'TaskEvent',
+                kind: 'DELETED',
+                afterId: null,
+                origin: CLIENT_ID,
+                task: task('1', 'Buy milk'),
+              },
+            },
+          },
+          delay: 50,
+        },
+      ],
+      { live: true },
+    )
+
+    await screen.findByText('Buy milk')
+    await new Promise((r) => setTimeout(r, 200))
+    expect(screen.getByText('Buy milk')).toBeInTheDocument()
   })
 })
 

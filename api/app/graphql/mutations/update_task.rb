@@ -13,7 +13,7 @@ module Mutations
     def resolve(id:, **attributes)
       task = find_task!(id)
       task.assign_attributes(attributes.slice(:title, :description, :priority, :due_on))
-      saved(task)
+      saved(task, event: :updated)
     end
   end
 end

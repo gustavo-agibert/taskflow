@@ -1,10 +1,9 @@
-import type { ObservableQuery } from '@apollo/client'
 import { useMutation } from '@apollo/client/react'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import type { TaskFieldsFragment, TaskPriority } from '@/gql/graphql'
 import { friendlyErrorMessage } from '@/lib/errors'
-import { updateTaskLists } from './cache'
+import { refetchIfIncomplete, updateTaskLists } from './cache'
 import { todayIso } from './dates'
 import {
   CompleteTaskMutation,
@@ -25,19 +24,7 @@ export type TaskInput = {
   dueOn?: string | null
 }
 
-const sync = {
-  // Tab counts depend on server-side search matching, so they're refetched
-  // (one cheap grouped query) rather than recomputed locally.
-  refetchQueries: [TaskCountsQuery],
-  // Called for each on-screen query the mutation touched (and for
-  // refetchQueries). A list the cache update dropped (see updateTaskLists)
-  // is refetched explicitly: Apollo's own "refetch when data goes missing"
-  // backs off when the same list goes missing twice in a row (e.g. delete,
-  // then undo). Returning undefined keeps the normal cache update; `false`
-  // would block it, leaving the optimistic row on screen.
-  onQueryUpdated: (query: ObservableQuery, diff: { complete?: boolean }) =>
-    query.queryName === 'TaskCounts' || !diff.complete ? query.refetch() : undefined,
-}
+const sync = { refetchQueries: [TaskCountsQuery], onQueryUpdated: refetchIfIncomplete }
 
 const isOverdue = (dueOn: string | null | undefined, completed: boolean) =>
   !completed && !!dueOn && dueOn < todayIso()

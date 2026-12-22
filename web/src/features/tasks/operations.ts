@@ -184,3 +184,17 @@ export const MoveTaskMutation = graphql(`
     }
   }
 `)
+
+export const TaskEventsSubscription = graphql(`
+  subscription TaskEvents {
+    taskEvents {
+      __typename
+      kind
+      afterId
+      origin
+      task {
+        ...TaskFields
+      }
+    }
+  }
+`)
