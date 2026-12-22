@@ -82,4 +82,17 @@ Rails.application.configure do
   # Solid Queue keeps jobs in their own Postgres database (no extra infra).
   config.active_job.queue_adapter = :solid_queue
   config.solid_queue.connects_to = { database: { writing: :queue } }
+
+  # Behind a load balancer / CDN, request.remote_ip is only the real client
+  # if the proxy is trusted. Rails trusts private ranges by default; hosts
+  # whose proxies use public IPs must list them, or every user would share
+  # one IP and therefore one rate-limit bucket.
+  if ENV["TRUSTED_PROXIES"].present?
+    config.action_dispatch.trusted_proxies =
+      ActionDispatch::RemoteIp::TRUSTED_PROXIES + ENV["TRUSTED_PROXIES"].split(",").map { IPAddr.new(_1.strip) }
+  end
+
+  # Only the app's own origin may open a WebSocket (blocks cross-site
+  # WebSocket hijacking).
+  config.action_cable.allowed_request_origins = ENV.fetch("APP_ORIGINS", "").split(",").map(&:strip)
 end

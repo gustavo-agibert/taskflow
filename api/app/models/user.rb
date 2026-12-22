@@ -1,0 +1,23 @@
+class User < ApplicationRecord
+  PASSWORD_LENGTH = (8..72)
+  BCRYPT_MAX_BYTES = 72 # bcrypt silently ignores anything past 72 bytes
+
+  has_secure_password
+  has_many :sessions, dependent: :destroy
+
+  normalizes :email_address, with: ->(email) { email.strip.downcase }
+
+  validates :email_address, presence: true, uniqueness: true, length: { maximum: 254 },
+                            format: { with: URI::MailTo::EMAIL_REGEXP, allow_blank: true }
+  validates :password, length: { in: PASSWORD_LENGTH }, allow_nil: true
+  validate :password_fits_bcrypt
+
+  private
+
+  # Multibyte characters can push a 72-character password past 72 bytes.
+  def password_fits_bcrypt
+    return if password.nil? || password.bytesize <= BCRYPT_MAX_BYTES
+
+    errors.add(:password, "is too long (maximum is #{BCRYPT_MAX_BYTES} bytes)")
+  end
+end
