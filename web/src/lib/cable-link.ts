@@ -4,7 +4,8 @@ import { GraphQLError, print } from 'graphql'
 import { Observable, share } from 'rxjs'
 import { setLiveStatus } from './live-status'
 
-type Payload = { result: ApolloLink.Result; more: boolean }
+// `ack` marks the server's reply to the subscribe (see GraphqlChannel).
+type Payload = { result: ApolloLink.Result; more: boolean; ack?: boolean }
 
 type Options = {
   url?: string
@@ -90,12 +91,12 @@ export class ActionCableLink extends ApolloLink {
             link.options.onUnauthenticated?.()
             observer.error(unauthenticated())
           },
-          received({ result, more }: Payload) {
-            // graphql-ruby acknowledges the subscribe with `{ data: {} }`:
-            // nothing to emit, but events flow from now on.
-            const ack = more && !result.errors && Object.keys(result.data ?? {}).length === 0
-            if (ack) setLiveStatus('live')
-            else observer.next(result)
+          received({ result, more, ack }: Payload) {
+            // The subscribe reply: events flow from now on. graphql-ruby
+            // sends it with no data, so there is usually nothing to emit.
+            const empty = !result.errors && Object.keys(result.data ?? {}).length === 0
+            if (ack && more) setLiveStatus('live')
+            if (!(ack && empty)) observer.next(result)
             if (!more) observer.complete()
           },
         },

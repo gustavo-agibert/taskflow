@@ -13,6 +13,9 @@ class GraphqlChannel < ApplicationCable::Channel
   MAX_CHANNELS_PER_CONNECTION = 5
   MAX_SUBSCRIPTIONS_PER_CHANNEL = 3
   EXECUTES_PER_MINUTE = 30
+  # If Redis never confirms a stream, reply anyway rather than leave the
+  # client "connecting" for good: a small gap beats no subscription.
+  REPLY_TIMEOUT = 5 # seconds
 
   def subscribed
     @subscription_ids = []
@@ -20,6 +23,8 @@ class GraphqlChannel < ApplicationCable::Channel
     @pending_replies = []
     @streams_requested = 0
     @streams_confirmed = 0
+    @subscribe_confirmed = false
+    @closed = false
     reject if connection.subscriptions.identifiers.size > MAX_CHANNELS_PER_CONNECTION
   end
 
@@ -46,12 +51,20 @@ class GraphqlChannel < ApplicationCable::Channel
     streams_before = streams.size
     result = query.result
     @subscription_ids << result.context[:subscription_id] if result.context[:subscription_id]
-    reply_when_streaming({ result: result.to_h, more: result.subscription? }, streams.size - streams_before)
+    # `ack` tells the client this is the subscribe reply, not an event.
+    reply = { result: result.to_h, more: result.subscription?, ack: result.subscription? }
+    reply_when_streaming(reply, streams.size - streams_before)
   rescue RateLimiter::Exceeded
     refuse("Too many requests", code: "RATE_LIMITED")
   end
 
   def unsubscribed
+    timers = stream_lock.synchronize do
+      @closed = true
+      @pending_replies.slice!(0..).map { _1[:timer] }
+    end
+    timers.each { _1&.cancel }
+
     # Keep going past a failure: one bad delete must not leak the rest.
     @subscription_ids.each do |id|
       TaskflowSchema.subscriptions.delete_subscription(id)
@@ -67,29 +80,50 @@ class GraphqlChannel < ApplicationCable::Channel
   # reply sent right away would open a gap where events are lost. Rails
   # waits for the same thing before confirming a channel; this extends it to
   # the reply, with running totals: each reply waits until as many streams
-  # are confirmed as had been requested when it was made.
+  # are confirmed as had been requested when it was made. That holds for a
+  # reply that adds no stream too: it waits behind earlier ones.
   def reply_when_streaming(reply, new_streams)
-    send_now = stream_lock.synchronize do
+    entry = stream_lock.synchronize do
       @streams_requested += new_streams
       # Confirmations may already be in (they run on another thread).
-      next true if @streams_confirmed >= @streams_requested
+      next if @streams_confirmed >= @streams_requested
 
-      @pending_replies << [ reply, @streams_requested ]
-      false
+      { reply: reply, needed: @streams_requested }.tap { @pending_replies << _1 }
     end
-    transmit(reply) if send_now
+    return transmit(reply) unless entry
+
+    entry[:timer] = Concurrent::ScheduledTask.execute(REPLY_TIMEOUT) { reply_overdue(entry) }
   end
 
-  # Called by Action Cable once per stream, when Redis confirms it (and once
-  # when the channel subscribes, before any stream: not counted).
+  def reply_overdue(entry)
+    due = stream_lock.synchronize { !@closed && @pending_replies.delete(entry) }
+    return unless due
+
+    Rails.logger.warn("[GraphqlChannel] streams not confirmed after #{REPLY_TIMEOUT}s; replying anyway")
+    transmit(entry[:reply])
+  end
+
+  # Called by Action Cable once when the channel subscribes, then once per
+  # stream when Redis confirms it. Only the latter count. Counting calls,
+  # not comparing with `streams`, keeps a confirmation that lands after its
+  # stream was stopped.
   def ensure_confirmation_sent
     super
     ready = stream_lock.synchronize do
-      @streams_confirmed += 1 if @streams_confirmed < streams.size
-      done, @pending_replies = @pending_replies.partition { |_, needed| needed <= @streams_confirmed }
-      done.map(&:first)
+      unless @subscribe_confirmed
+        @subscribe_confirmed = true
+        next []
+      end
+      @streams_confirmed += 1
+      next [] if @closed
+
+      done, @pending_replies = @pending_replies.partition { _1[:needed] <= @streams_confirmed }
+      done
     end
-    ready.each { transmit(_1) }
+    ready.each do |entry|
+      entry[:timer]&.cancel
+      transmit(entry[:reply])
+    end
   end
 
   def stream_lock = (@stream_lock ||= Mutex.new)

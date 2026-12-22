@@ -93,7 +93,7 @@ This is a demo meant to show range. Where that pushed a choice beyond what a sma
 | Choice | Why it's here | The simpler alternative |
 |---|---|---|
 | Live sync via GraphQL subscriptions (`api/app/services/task_events.rb`) | Shows real-time delivery done carefully: scoping, after-commit publishing, socket limits, catch-up after reconnects | Refetch on window focus |
-| Hand-written Apollo ↔ Action Cable link (`web/src/lib/cable-link.ts`) | The common package targets Apollo 3; writing about 100 lines also shows how links work | Pin Apollo 3, or use a WebSocket GraphQL server |
+| Hand-written Apollo ↔ Action Cable link (`web/src/lib/cable-link.ts`) | The common package targets Apollo 3; writing about 120 lines also shows how links work | Pin Apollo 3, or use a WebSocket GraphQL server |
 | Purge job for soft-deleted tasks (`api/app/jobs/purge_discarded_tasks_job.rb`) | Shows recurring background jobs and data retention | Keep deleted rows forever |
 
 Choices that are justified on their own (see the ADRs):

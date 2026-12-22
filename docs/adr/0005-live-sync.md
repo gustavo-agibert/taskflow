@@ -14,7 +14,7 @@ The same user often has several tabs or devices open. The stack already includes
   - events go through the same cache rules as local changes (ADR 0004);
   - a tab skips events it caused, using its `X-Client-Id`.
 - **Reliability:**
-  - **Gap-free start:** the server confirms a subscription only once Redis is listening. A "Live" indicator reflects that confirmation.
+  - **Gap-free start:** the server sends its subscribe reply, marked `ack`, only once Redis is listening. A "Live" indicator reflects that reply. If Redis hasn't confirmed within 5 seconds, the reply goes out anyway with a warning in the log: a small gap beats a subscription that never starts.
   - **Catch-up:** after any drop, the client refetches what's on screen, once per reconnect.
 - **Safety:**
   - the socket accepts subscriptions only, so mutations can't bypass HTTP's limits and CSRF guard;

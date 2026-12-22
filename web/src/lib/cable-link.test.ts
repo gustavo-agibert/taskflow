@@ -64,6 +64,7 @@ describe('ActionCableLink', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mixins = []
+    setLiveStatus('connecting')
   })
 
   it('subscribes on the GraphqlChannel once connected', () => {
@@ -79,12 +80,14 @@ describe('ActionCableLink', () => {
 
   it('emits results, skips the empty acknowledgement, and completes when the server is done', () => {
     const { next, complete } = subscribe(new ActionCableLink())
-    mixin.received({ result: {}, more: true })
-    mixin.received({ result: { data: {} }, more: true }) // what graphql-ruby sends
+    mixin.received({ result: {}, more: true, ack: true })
+    mixin.received({ result: { data: {} }, more: true, ack: true }) // the subscribe reply
+    mixin.received({ result: { data: {} }, more: true }) // not an ack: an event, passed on
     mixin.received({ result: { data: { taskEvents: { kind: 'CREATED' } } }, more: true })
     mixin.received({ result: { errors: [{ message: 'nope' }] }, more: false })
 
     expect(next.mock.calls.map(([r]) => r)).toEqual([
+      { data: {} },
       { data: { taskEvents: { kind: 'CREATED' } } },
       { errors: [{ message: 'nope' }] },
     ])
@@ -165,10 +168,12 @@ describe('ActionCableLink', () => {
   })
 
   it('reports live once the server acknowledges, and connecting after a drop', () => {
-    setLiveStatus('connecting')
     const { result, rerender } = renderHook(() => useLiveStatus())
     subscribe(new ActionCableLink())
     mixin.received({ result: { data: {} }, more: true })
+    rerender()
+    expect(result.current).toBe('connecting') // only an ack counts
+    mixin.received({ result: { data: {} }, more: true, ack: true })
     rerender()
     expect(result.current).toBe('live')
 
@@ -180,7 +185,7 @@ describe('ActionCableLink', () => {
   it('is no longer live once the last subscription closes', () => {
     const { result, rerender } = renderHook(() => useLiveStatus())
     const { sub } = subscribe(new ActionCableLink())
-    mixin.received({ result: { data: {} }, more: true })
+    mixin.received({ result: { data: {} }, more: true, ack: true })
     sub.unsubscribe()
     rerender()
 
