@@ -22,8 +22,27 @@ module Tasks
       end
     end
 
-    test "returns dense positions" do
-      Move.call(task: tasks(:dentist), after: tasks(:groceries))
+    test "only renumbers the tasks between the old and new spot, reusing their positions" do
+      tasks(:report).update_columns(position: 10)
+      tasks(:dentist).update_columns(position: 20) # gaps, as soft-deletes leave them
+
+      moved = Move.call(task: tasks(:dentist), after: tasks(:groceries))
+
+      assert_equal({ "Buy groceries" => 0, "Book dentist appointment" => 10, "Write quarterly report" => 20 },
+                   users(:one).tasks.kept.ordered_by(:manual).to_h { [ _1.title, _1.position ] })
+      assert_equal [ tasks(:dentist), tasks(:report) ], moved
+    end
+
+    test "leaves tasks outside the moved range untouched" do
+      assert_no_changes -> { tasks(:dentist).reload.position } do
+        Move.call(task: tasks(:report), after: nil)
+      end
+    end
+
+    test "falls back to dense positions when existing ones collide" do
+      tasks(:report).update_columns(position: 0)
+
+      Move.call(task: tasks(:dentist), after: nil)
 
       assert_equal [ 0, 1, 2 ], users(:one).tasks.kept.ordered_by(:manual).map(&:position)
     end

@@ -28,7 +28,12 @@ function seed(variables: { status: string; search?: string | null; sort: string 
   return cache
 }
 
-function write(cache: ReturnType<typeof createCache>, variables: object, ids: string[]) {
+function write(
+  cache: ReturnType<typeof createCache>,
+  variables: object,
+  ids: string[],
+  hasNextPage = false,
+) {
   cache.writeQuery({
     query: LIST,
     variables,
@@ -36,7 +41,7 @@ function write(cache: ReturnType<typeof createCache>, variables: object, ids: st
       tasks: {
         __typename: 'TaskConnection',
         edges: ids.map((id) => ({ __typename: 'TaskEdge', cursor: `c-${id}`, node: task(id) })),
-        pageInfo: { __typename: 'PageInfo', hasNextPage: false, endCursor: null },
+        pageInfo: { __typename: 'PageInfo', hasNextPage, endCursor: null },
       },
     },
   })
@@ -146,5 +151,57 @@ describe('updateTaskLists', () => {
     updateTaskLists(cache, change)
 
     expect(ids(cache, allManual)).toEqual(['2', '1'])
+  })
+
+  it('reorders manual lists, ignores other sorts, and refetches lists missing the anchor', () => {
+    const newest = { status: 'ALL', search: null, sort: 'NEWEST' }
+    const pending = { status: 'PENDING', search: null, sort: 'MANUAL' }
+    const cache = seed(allManual, ['1', '2', '3'])
+    write(cache, newest, ['3', '2', '1'])
+    write(cache, pending, ['1', '3']) // 2 is completed, so not here
+
+    updateTaskLists(cache, { kind: 'moved', id: '1', afterId: '2' })
+
+    expect(ids(cache, allManual)).toEqual(['2', '1', '3'])
+    expect(ids(cache, newest)).toEqual(['3', '2', '1'])
+    expect(ids(cache, pending)).toBeNull()
+
+    updateTaskLists(cache, { kind: 'moved', id: '3', afterId: null })
+    expect(ids(cache, allManual)).toEqual(['3', '2', '1'])
+  })
+
+  describe('moves on partly loaded lists', () => {
+    it('reorders locally when the last loaded row is not involved', () => {
+      const cache = createCache()
+      write(cache, allManual, ['1', '2', '3'], true)
+      updateTaskLists(cache, { kind: 'moved', id: '2', afterId: null })
+      expect(ids(cache, allManual)).toEqual(['2', '1', '3'])
+    })
+
+    it('refetches when the last loaded row moves (its cursor would be stale)', () => {
+      const cache = createCache()
+      write(cache, allManual, ['1', '2', '3'], true)
+      updateTaskLists(cache, { kind: 'moved', id: '3', afterId: null })
+      expect(ids(cache, allManual)).toBeNull()
+    })
+
+    it('refetches when a task is dropped after the last loaded row', () => {
+      const cache = createCache()
+      write(cache, allManual, ['1', '2', '3'], true)
+      updateTaskLists(cache, { kind: 'moved', id: '1', afterId: '3' })
+      expect(ids(cache, allManual)).toBeNull()
+    })
+
+    it('refetches when the task is not loaded but its new neighbour is', () => {
+      const cache = seed(allManual, ['1', '2'])
+      updateTaskLists(cache, { kind: 'moved', id: '9', afterId: '1' })
+      expect(ids(cache, allManual)).toBeNull()
+    })
+
+    it('leaves a list alone that holds neither the task nor its neighbour', () => {
+      const cache = seed(allManual, ['1', '2'])
+      updateTaskLists(cache, { kind: 'moved', id: '9', afterId: '8' })
+      expect(ids(cache, allManual)).toEqual(['1', '2'])
+    })
   })
 })

@@ -1,4 +1,5 @@
 import { CalendarIcon, PencilIcon, Trash2Icon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { memo, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -18,14 +19,22 @@ const PRIORITY_STYLES = {
 
 // Memoized: Apollo keeps unchanged task objects referentially stable, so a
 // change to one task re-renders only that row.
-export const TaskItem = memo(function TaskItem({ task }: { task: Task }) {
+type Props = {
+  task: Task
+  // Drag handle, given by SortableTaskList in manual sort.
+  handle?: ReactNode
+  // Props from dnd-kit for the row (ref, transform style, drag state).
+  rowProps?: React.LiHTMLAttributes<HTMLLIElement> & { ref?: React.Ref<HTMLLIElement> }
+}
+
+export const TaskItem = memo(function TaskItem({ task, handle, rowProps }: Props) {
   const [editing, setEditing] = useState(false)
   const { setCompleted, deleteTask } = useTaskActions()
   const pendingSave = task.id.startsWith('temp-') // optimistic, not on the server yet
 
   if (editing) {
     return (
-      <li>
+      <li {...rowProps}>
         <TaskEditor task={task} onDone={() => setEditing(false)} />
       </li>
     )
@@ -33,13 +42,16 @@ export const TaskItem = memo(function TaskItem({ task }: { task: Task }) {
 
   return (
     <li
+      {...rowProps}
       aria-busy={pendingSave || undefined}
       data-test="task"
       className={cn(
         'group hover:bg-muted/50 flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors',
         pendingSave && 'opacity-60',
+        rowProps?.className,
       )}
     >
+      {handle}
       <Checkbox
         checked={task.completed}
         disabled={pendingSave}

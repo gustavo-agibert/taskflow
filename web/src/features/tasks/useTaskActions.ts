@@ -10,6 +10,7 @@ import {
   CompleteTaskMutation,
   CreateTaskMutation,
   DeleteTaskMutation,
+  MoveTaskMutation,
   ReopenTaskMutation,
   RestoreTaskMutation,
   TaskCountsQuery,
@@ -56,6 +57,7 @@ export function useTaskActions() {
   const [restore] = useMutation(RestoreTaskMutation, sync)
   const [create] = useMutation(CreateTaskMutation, sync)
   const [update] = useMutation(UpdateTaskMutation, sync)
+  const [move] = useMutation(MoveTaskMutation)
 
   const fail = useCallback(
     (what: string) => (error: unknown) => {
@@ -222,5 +224,34 @@ export function useTaskActions() {
     [update],
   )
 
-  return { setCompleted, deleteTask, restoreTask, createTask, updateTask }
+  // Manual reorder. Optimistic: every cached manual list is reordered now;
+  // the response then brings the renumbered positions.
+  const moveTask = useCallback(
+    (task: Task, afterId: string | null) =>
+      move({
+        variables: { id: task.id, afterId },
+        optimisticResponse: {
+          moveTask: {
+            __typename: 'MoveTaskPayload',
+            // Positions are the server's to assign; the list order is
+            // updated locally (see update below).
+            movedTasks: [],
+            errors: [],
+          },
+        },
+        update(cache, { data }) {
+          if (data?.moveTask?.errors.length) return
+          updateTaskLists(cache, { kind: 'moved', id: task.id, afterId })
+        },
+      })
+        .then(({ data }) => {
+          // e.g. "Switch to manual sorting" if the preference changed elsewhere.
+          const message = data?.moveTask?.errors[0]?.message
+          if (message) toast.error(message)
+        })
+        .catch(fail('move the task')),
+    [move, fail],
+  )
+
+  return { setCompleted, deleteTask, restoreTask, createTask, updateTask, moveTask }
 }

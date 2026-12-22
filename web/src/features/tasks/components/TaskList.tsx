@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import type { SortMode, TaskStatus } from '@/gql/graphql'
 import { friendlyErrorMessage } from '@/lib/errors'
 import { TasksQuery } from '../operations'
+import { SortableTaskList } from './SortableTaskList'
 import { TaskItem } from './TaskItem'
 
 export const PAGE_SIZE = 25
@@ -62,8 +63,10 @@ export function TaskList({ status, search, sort }: Props) {
   const hasMore = !!connection?.pageInfo.hasNextPage
   const endCursor = connection?.pageInfo.endCursor
 
+  // No page loads mid-drag: the list would change under the pointer.
+  const dragging = useRef(false)
   const loadMore = () => {
-    if (loadingMore || !hasMore) return
+    if (loadingMore || !hasMore || dragging.current) return
     fetchMore({ variables: { after: endCursor } }).catch((e) =>
       toast.error(`Couldn't load more tasks. ${friendlyErrorMessage(e)}`),
     )
@@ -110,11 +113,20 @@ export function TaskList({ status, search, sort }: Props) {
 
   return (
     <div>
-      <ul aria-label="Tasks" className="space-y-1">
-        {tasks.map((task) => (
-          <TaskItem key={task.id} task={task} />
-        ))}
-      </ul>
+      {sort === 'MANUAL' ? (
+        <SortableTaskList
+          tasks={tasks}
+          onDraggingChange={(value) => {
+            dragging.current = value
+          }}
+        />
+      ) : (
+        <ul aria-label="Tasks" className="space-y-1">
+          {tasks.map((task) => (
+            <TaskItem key={task.id} task={task} />
+          ))}
+        </ul>
+      )}
       {hasMore && (
         <div ref={sentinel} aria-live="polite" className="flex justify-center pt-4">
           <Button variant="ghost" onClick={loadMore} disabled={loadingMore}>

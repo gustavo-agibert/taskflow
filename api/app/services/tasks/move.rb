@@ -7,11 +7,14 @@ module Tasks
   # Tasks hidden by the filter keep their relative order, and the moved task
   # lands right after `after` in the full list.
   #
-  # Positions are dense integers renumbered on every move. Only rows whose
-  # position actually changes are written, and the owner row is locked so two
-  # concurrent drags from different tabs can't interleave and corrupt the
-  # order. For a personal list (hundreds of rows) this is simpler and more
-  # predictable than fractional/lexorank positions.
+  # Only the tasks between the old and the new spot change: they swap the
+  # position values that slice already had, so every other row keeps its
+  # number. That matters for pagination: a keyset cursor holds the position
+  # of the last loaded row, and renumbering the whole list (e.g. closing the
+  # gaps soft-deletes leave) would make a client's next page skip or repeat
+  # tasks. Duplicate positions (only from legacy data) fall back to a dense
+  # renumber. The owner row is locked so two concurrent drags from
+  # different tabs can't interleave and corrupt the order.
   class Move
     Error = Class.new(StandardError)
 
@@ -30,22 +33,30 @@ module Tasks
         @task.user.lock!
         # Re-read under the lock: another tab may have deleted either task
         # since the request loaded them.
-        ids = @task.user.tasks.kept.ordered_by(:manual).pluck(:id)
-        raise Error, "Task not found" unless ids.delete(@task.id)
+        rows = @task.user.tasks.kept.ordered_by(:manual).pluck(:id, :position)
+        old_ids = rows.map(&:first)
+        from = old_ids.index(@task.id) or raise Error, "Task not found"
 
+        ids = old_ids - [ @task.id ]
         index = @after ? ids.index(@after.id) : -1
         raise Error, "Target task not found" if index.nil?
 
         ids.insert(index + 1, @task.id)
-        renumber(ids)
+        positions = rows.map(&:last)
+        positions = (0...ids.size).to_a if positions.uniq.size != positions.size
+
+        to = ids.index(@task.id)
+        window = [ from, to ].min..[ from, to ].max
+        write(ids[window].zip(positions[window]))
       end
     end
 
     private
 
-    def renumber(ordered_ids)
-      current = Task.where(id: ordered_ids).pluck(:id, :position).to_h
-      changed = ordered_ids.each_with_index.reject { |id, position| current[id] == position }
+    # Writes only rows whose position actually changes.
+    def write(assignments)
+      current = Task.where(id: assignments.map(&:first)).pluck(:id, :position).to_h
+      changed = assignments.reject { |id, position| current[id] == position }
       now = Time.current
 
       changed.each { |id, position| Task.where(id: id).update_all(position: position, updated_at: now) }

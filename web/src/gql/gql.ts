@@ -30,6 +30,7 @@ type Documents = {
     "\n  mutation DeleteTask($id: ID!) {\n    deleteTask(id: $id) {\n      __typename\n      task {\n        __typename\n        id\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.DeleteTaskDocument,
     "\n  mutation RestoreTask($id: ID!) {\n    restoreTask(id: $id) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.RestoreTaskDocument,
     "\n  mutation UpdatePreferences($sortMode: SortMode!) {\n    updatePreferences(sortMode: $sortMode) {\n      __typename\n      user {\n        __typename\n        id\n        sortMode\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.UpdatePreferencesDocument,
+    "\n  mutation MoveTask($id: ID!, $afterId: ID) {\n    moveTask(id: $id, afterId: $afterId) {\n      __typename\n      movedTasks {\n        __typename\n        id\n        position\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.MoveTaskDocument,
 };
 const documents: Documents = {
     "\n  query Me {\n    me {\n      id\n      emailAddress\n      sortMode\n    }\n  }\n": types.MeDocument,
@@ -48,6 +49,7 @@ const documents: Documents = {
     "\n  mutation DeleteTask($id: ID!) {\n    deleteTask(id: $id) {\n      __typename\n      task {\n        __typename\n        id\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.DeleteTaskDocument,
     "\n  mutation RestoreTask($id: ID!) {\n    restoreTask(id: $id) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.RestoreTaskDocument,
     "\n  mutation UpdatePreferences($sortMode: SortMode!) {\n    updatePreferences(sortMode: $sortMode) {\n      __typename\n      user {\n        __typename\n        id\n        sortMode\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.UpdatePreferencesDocument,
+    "\n  mutation MoveTask($id: ID!, $afterId: ID) {\n    moveTask(id: $id, afterId: $afterId) {\n      __typename\n      movedTasks {\n        __typename\n        id\n        position\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.MoveTaskDocument,
 };
 
 /**
@@ -128,6 +130,10 @@ export function graphql(source: "\n  mutation RestoreTask($id: ID!) {\n    resto
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation UpdatePreferences($sortMode: SortMode!) {\n    updatePreferences(sortMode: $sortMode) {\n      __typename\n      user {\n        __typename\n        id\n        sortMode\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"): (typeof documents)["\n  mutation UpdatePreferences($sortMode: SortMode!) {\n    updatePreferences(sortMode: $sortMode) {\n      __typename\n      user {\n        __typename\n        id\n        sortMode\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation MoveTask($id: ID!, $afterId: ID) {\n    moveTask(id: $id, afterId: $afterId) {\n      __typename\n      movedTasks {\n        __typename\n        id\n        position\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"): (typeof documents)["\n  mutation MoveTask($id: ID!, $afterId: ID) {\n    moveTask(id: $id, afterId: $afterId) {\n      __typename\n      movedTasks {\n        __typename\n        id\n        position\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"];
 
 export function graphql(source: string) {
   return (documents as any)[source] ?? {};
