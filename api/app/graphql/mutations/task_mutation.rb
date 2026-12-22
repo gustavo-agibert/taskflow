@@ -24,7 +24,7 @@ module Mutations
 
     # Success payload, after telling the user's other tabs and devices.
     def published(event, task, after: nil)
-      TaskEvents.publish(event, task, after: after)
+      TaskEvents.publish(event, task, after: after, origin: context[:client_id])
       { task: task, errors: [] }
     end
   end

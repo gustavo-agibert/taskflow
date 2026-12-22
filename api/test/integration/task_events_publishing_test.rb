@@ -8,7 +8,7 @@ class TaskEventsPublishingTest < ActionDispatch::IntegrationTest
     @events = []
     events = @events
     TaskEvents.singleton_class.alias_method :original_publish, :publish
-    TaskEvents.define_singleton_method(:publish) { |kind, task, after: nil| events << [ kind, task.title, after&.title ] }
+    TaskEvents.define_singleton_method(:publish) { |kind, task, after: nil, origin: nil| events << [ kind, task.title, after&.title, origin ] }
   end
 
   teardown { TaskEvents.singleton_class.alias_method :publish, :original_publish }
@@ -26,14 +26,22 @@ class TaskEventsPublishingTest < ActionDispatch::IntegrationTest
     mutate("restoreTask", %(id: "#{gid(tasks(:groceries))}"))
 
     assert_equal [
-      [ :created, "New", nil ],
-      [ :updated, "Groceries!", nil ],
-      [ :completed, "Groceries!", nil ],
-      [ :reopened, "Groceries!", nil ],
-      [ :moved, "Groceries!", "Write quarterly report" ],
-      [ :deleted, "Groceries!", nil ],
-      [ :restored, "Groceries!", nil ]
+      [ :created, "New", nil, nil ],
+      [ :updated, "Groceries!", nil, nil ],
+      [ :completed, "Groceries!", nil, nil ],
+      [ :reopened, "Groceries!", nil, nil ],
+      [ :moved, "Groceries!", "Write quarterly report", nil ],
+      [ :deleted, "Groceries!", nil, nil ],
+      [ :restored, "Groceries!", nil, nil ]
     ], @events
+  end
+
+  test "events name the tab that caused them, from X-Client-Id" do
+    query = "mutation { completeTask(id: \"#{gid(tasks(:groceries))}\") { errors { message } } }"
+    post "/graphql", params: { query: query }, as: :json, headers: { "X-Client-Id" => "tab-1" }
+    post "/graphql", params: { query: query }, as: :json, headers: { "X-Client-Id" => "<script>" }
+
+    assert_equal [ "tab-1", nil ], @events.map(&:last)
   end
 
   test "nothing is published when the change is rejected" do

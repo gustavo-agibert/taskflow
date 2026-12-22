@@ -33,8 +33,9 @@ type Documents = {
     "\n  mutation RestoreTask($id: ID!) {\n    restoreTask(id: $id) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.RestoreTaskDocument,
     "\n  mutation UpdatePreferences($sortMode: SortMode!) {\n    updatePreferences(sortMode: $sortMode) {\n      __typename\n      user {\n        __typename\n        id\n        sortMode\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.UpdatePreferencesDocument,
     "\n  mutation MoveTask($id: ID!, $afterId: ID) {\n    moveTask(id: $id, afterId: $afterId) {\n      __typename\n      movedTasks {\n        __typename\n        id\n        position\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.MoveTaskDocument,
-    "\n  subscription TaskEvents {\n    taskEvents {\n      __typename\n      kind\n      afterId\n      task {\n        ...TaskFields\n      }\n    }\n  }\n": typeof types.TaskEventsDocument,
+    "\n  subscription TaskEvents {\n    taskEvents {\n      __typename\n      kind\n      afterId\n      origin\n      task {\n        ...TaskFields\n      }\n    }\n  }\n": typeof types.TaskEventsDocument,
     "\n  subscription Events {\n    taskEvents {\n      kind\n    }\n  }\n": typeof types.EventsDocument,
+    "\n  subscription Other {\n    taskEvents {\n      kind\n    }\n  }\n": typeof types.OtherDocument,
 };
 const documents: Documents = {
     "\n  query Me {\n    me {\n      id\n      emailAddress\n      sortMode\n    }\n  }\n": types.MeDocument,
@@ -56,8 +57,9 @@ const documents: Documents = {
     "\n  mutation RestoreTask($id: ID!) {\n    restoreTask(id: $id) {\n      __typename\n      task {\n        ...TaskFields\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.RestoreTaskDocument,
     "\n  mutation UpdatePreferences($sortMode: SortMode!) {\n    updatePreferences(sortMode: $sortMode) {\n      __typename\n      user {\n        __typename\n        id\n        sortMode\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.UpdatePreferencesDocument,
     "\n  mutation MoveTask($id: ID!, $afterId: ID) {\n    moveTask(id: $id, afterId: $afterId) {\n      __typename\n      movedTasks {\n        __typename\n        id\n        position\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.MoveTaskDocument,
-    "\n  subscription TaskEvents {\n    taskEvents {\n      __typename\n      kind\n      afterId\n      task {\n        ...TaskFields\n      }\n    }\n  }\n": types.TaskEventsDocument,
+    "\n  subscription TaskEvents {\n    taskEvents {\n      __typename\n      kind\n      afterId\n      origin\n      task {\n        ...TaskFields\n      }\n    }\n  }\n": types.TaskEventsDocument,
     "\n  subscription Events {\n    taskEvents {\n      kind\n    }\n  }\n": types.EventsDocument,
+    "\n  subscription Other {\n    taskEvents {\n      kind\n    }\n  }\n": types.OtherDocument,
 };
 
 /**
@@ -153,11 +155,15 @@ export function graphql(source: "\n  mutation MoveTask($id: ID!, $afterId: ID) {
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  subscription TaskEvents {\n    taskEvents {\n      __typename\n      kind\n      afterId\n      task {\n        ...TaskFields\n      }\n    }\n  }\n"): (typeof documents)["\n  subscription TaskEvents {\n    taskEvents {\n      __typename\n      kind\n      afterId\n      task {\n        ...TaskFields\n      }\n    }\n  }\n"];
+export function graphql(source: "\n  subscription TaskEvents {\n    taskEvents {\n      __typename\n      kind\n      afterId\n      origin\n      task {\n        ...TaskFields\n      }\n    }\n  }\n"): (typeof documents)["\n  subscription TaskEvents {\n    taskEvents {\n      __typename\n      kind\n      afterId\n      origin\n      task {\n        ...TaskFields\n      }\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  subscription Events {\n    taskEvents {\n      kind\n    }\n  }\n"): (typeof documents)["\n  subscription Events {\n    taskEvents {\n      kind\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  subscription Other {\n    taskEvents {\n      kind\n    }\n  }\n"): (typeof documents)["\n  subscription Other {\n    taskEvents {\n      kind\n    }\n  }\n"];
 
 export function graphql(source: string) {
   return (documents as any)[source] ?? {};

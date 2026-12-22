@@ -191,6 +191,7 @@ export const TaskEventsSubscription = graphql(`
       __typename
       kind
       afterId
+      origin
       task {
         ...TaskFields
       }

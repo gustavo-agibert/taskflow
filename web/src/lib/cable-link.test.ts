@@ -4,12 +4,15 @@ import { ActionCableLink } from './cable-link'
 
 type Mixin = {
   connected: (this: { perform: typeof perform }) => void
+  disconnected: (data?: { willAttemptReconnect?: boolean }) => void
+  rejected: () => void
   received: (payload: unknown) => void
 }
 
 const perform = vi.fn()
 const unsubscribe = vi.fn()
 const disconnect = vi.fn()
+let mixins: Mixin[] = []
 let mixin: Mixin
 let params: unknown
 
@@ -20,6 +23,7 @@ vi.mock('@rails/actioncable', () => ({
       create: (p: unknown, m: Mixin) => {
         params = p
         mixin = m
+        mixins.push(m)
         return { unsubscribe }
       },
     },
@@ -34,18 +38,31 @@ const SUBSCRIPTION = gql`
   }
 `
 
-function subscribe(link: ActionCableLink) {
+function subscribe(link: ActionCableLink, query = SUBSCRIPTION) {
   const next = vi.fn()
   const complete = vi.fn()
-  const sub = execute(link, { query: SUBSCRIPTION }, { client: {} as never }).subscribe({
+  const error = vi.fn()
+  const sub = execute(link, { query }, { client: {} as never }).subscribe({
     next,
     complete,
+    error,
   })
-  return { next, complete, sub }
+  return { next, complete, error, sub }
 }
 
+const OTHER = gql`
+  subscription Other {
+    taskEvents {
+      kind
+    }
+  }
+`
+
 describe('ActionCableLink', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mixins = []
+  })
 
   it('subscribes on the GraphqlChannel once connected', () => {
     subscribe(new ActionCableLink())
@@ -71,16 +88,67 @@ describe('ActionCableLink', () => {
     expect(complete).toHaveBeenCalledOnce()
   })
 
-  it('resubscribes and asks to catch up after a reconnect', () => {
+  it('resubscribes after a reconnect, and catches up once however many subscriptions', () => {
+    const onReconnect = vi.fn()
+    const link = new ActionCableLink({ onReconnect })
+    subscribe(link)
+    subscribe(link, OTHER)
+
+    mixins.forEach((m) => m.connected.call({ perform }))
+    expect(onReconnect).not.toHaveBeenCalled()
+    mixins.forEach((m) => m.disconnected({ willAttemptReconnect: true }))
+    mixins.forEach((m) => m.connected.call({ perform }))
+
+    expect(perform).toHaveBeenCalledTimes(4)
+    expect(onReconnect).toHaveBeenCalledOnce()
+  })
+
+  it('catches up when the socket failed before it ever connected', () => {
     const onReconnect = vi.fn()
     subscribe(new ActionCableLink({ onReconnect }))
 
-    mixin.connected.call({ perform })
-    expect(onReconnect).not.toHaveBeenCalled()
+    mixin.disconnected({ willAttemptReconnect: true })
     mixin.connected.call({ perform })
 
-    expect(perform).toHaveBeenCalledTimes(2)
     expect(onReconnect).toHaveBeenCalledOnce()
+  })
+
+  it('shares one server subscription between identical subscribers', () => {
+    const link = new ActionCableLink()
+    const a = subscribe(link)
+    const b = subscribe(link)
+    mixin.received({ result: { data: { taskEvents: { kind: 'CREATED' } } }, more: true })
+
+    expect(mixins).toHaveLength(1)
+    expect(a.next).toHaveBeenCalledOnce()
+    expect(b.next).toHaveBeenCalledOnce()
+
+    a.sub.unsubscribe()
+    expect(unsubscribe).not.toHaveBeenCalled()
+    b.sub.unsubscribe()
+    expect(unsubscribe).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['refuses the socket', (m: Mixin) => m.rejected()],
+    ['closes it for good', (m: Mixin) => m.disconnected({ willAttemptReconnect: false })],
+  ])('reports UNAUTHENTICATED when the server %s', (_, refuse) => {
+    const onUnauthenticated = vi.fn()
+    const { error } = subscribe(new ActionCableLink({ onUnauthenticated }))
+    refuse(mixin)
+
+    expect(onUnauthenticated).toHaveBeenCalledOnce()
+    expect(error.mock.calls[0][0].extensions.code).toBe('UNAUTHENTICATED')
+  })
+
+  it("doesn't take its own sign-out disconnect for a refusal", () => {
+    const onUnauthenticated = vi.fn()
+    const link = new ActionCableLink({ onUnauthenticated })
+    subscribe(link)
+    link.disconnect()
+    mixin.disconnected({ willAttemptReconnect: false })
+
+    expect(onUnauthenticated).not.toHaveBeenCalled()
   })
 
   it('leaves the channel on unsubscribe and closes the socket on disconnect', () => {

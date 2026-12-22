@@ -4,6 +4,7 @@ import { ErrorLink } from '@apollo/client/link/error'
 import { getMainDefinition, relayStylePagination } from '@apollo/client/utilities'
 import { OperationTypeNode } from 'graphql'
 import { ActionCableLink } from './cable-link'
+import { CLIENT_ID } from './client-id'
 
 export function isUnauthenticated(error: unknown): boolean {
   return (
@@ -45,11 +46,16 @@ export function createApolloClient({ onUnauthenticated }: Options) {
 
   // Same origin (Vite proxies /graphql to Rails), so the httpOnly session
   // cookie is sent automatically and no CORS or token handling is needed.
-  const httpLink = new HttpLink({ uri: '/graphql', credentials: 'same-origin' })
+  const httpLink = new HttpLink({
+    uri: '/graphql',
+    credentials: 'same-origin',
+    headers: { 'X-Client-Id': CLIENT_ID },
+  })
 
   // Subscriptions go over the socket; queries and mutations over HTTP.
   const cableLink = new ActionCableLink({
     onReconnect: () => void client.refetchObservableQueries(),
+    onUnauthenticated,
   })
   const isSubscription = ({ query }: ApolloLink.Operation) => {
     const definition = getMainDefinition(query)

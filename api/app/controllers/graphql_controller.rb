@@ -24,13 +24,21 @@ class GraphqlController < ApplicationController
       context: {
         current_user: session_cookie.current_user,
         session_cookie: session_cookie,
-        request: request
+        request: request,
+        client_id: client_id
       }
     )
     render json: result
   end
 
   private
+
+  # Per-tab id the web app sends so live events can name their origin.
+  # Not trusted for anything else; malformed values are dropped.
+  def client_id
+    value = request.headers["X-Client-Id"].to_s
+    value if value.match?(/\A[\w-]{1,64}\z/)
+  end
 
   # CSRF defense. The session cookie is SameSite=Lax, and on top of that we
   # only accept application/json: a cross-site <form> can't send that

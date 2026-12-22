@@ -11,6 +11,10 @@ module Types
 
     def kind = object[:kind].to_s.upcase
     def task = object[:task]
-    def after_id = object[:after] && TaskflowSchema.id_from_object(object[:after], Types::TaskType, context)
+    field :origin, String, null: true,
+      description: "The browser tab that made the change (its X-Client-Id), so that tab can skip its own echo."
+
+    def after_id = object[:after_id]
+    def origin = object[:origin]
   end
 end

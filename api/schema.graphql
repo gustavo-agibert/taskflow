@@ -353,6 +353,11 @@ type TaskEvent {
   kind: TaskEventKind!
 
   """
+  The browser tab that made the change (its X-Client-Id), so that tab can skip its own echo.
+  """
+  origin: String
+
+  """
   The task as it is now (deleted tasks included).
   """
   task: Task!

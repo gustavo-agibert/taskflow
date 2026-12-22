@@ -93,6 +93,8 @@ Rails.application.configure do
   end
 
   # Only the app's own origin may open a WebSocket (blocks cross-site
-  # WebSocket hijacking).
+  # WebSocket hijacking). APP_ORIGINS is a comma-separated list, e.g.
+  # "https://tasks.example.com". Left empty, every socket is refused: live
+  # sync stops but the app still works over HTTP (fails closed).
   config.action_cable.allowed_request_origins = ENV.fetch("APP_ORIGINS", "").split(",").map(&:strip)
 end
