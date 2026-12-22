@@ -1,2 +1,2 @@
-// Custom commands (cy.login, cy.resetDb, ...) are added here as features land.
-export {}
+// Query the page the way a user does (labels, roles, text) instead of CSS.
+import '@testing-library/cypress/add-commands'

@@ -56,6 +56,8 @@ jobs:
       - node/install-packages: { app-dir: web }
       - run: { name: Lint, command: cd web && npm run lint }
       - run: { name: Format, command: cd web && npm run format:check }
+      # Generated types must match the API's committed schema.graphql.
+      - run: { name: GraphQL codegen is up to date, command: cd web && npm run codegen:check }
       - run: { name: Typecheck, command: cd web && npm run typecheck }
       - run: { name: Unit tests, command: cd web && npm test }
       - run: { name: Build, command: cd web && npm run build }
