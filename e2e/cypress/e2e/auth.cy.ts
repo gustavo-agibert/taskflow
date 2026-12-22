@@ -2,34 +2,34 @@
 // reload (session cookie survives), sign out.
 describe('authentication', () => {
   const password = 's3cret-pass'
-  const email = () => `user-${Date.now()}-${Cypress._.random(1e6)}@example.com`
+  // Unique per run, so reruns never collide (and per-email rate limits
+  // never carry over between runs).
+  const uniqueEmail = () => `user-${Date.now()}-${Cypress._.random(1e6)}@example.com`
 
   it('signs up, then signs in, keeps the session on reload, and signs out', () => {
-    const address = email()
+    const email = uniqueEmail()
 
     cy.visit('/tasks')
     cy.location('pathname').should('eq', '/sign-in')
 
-    cy.contains('a', 'Create an account').click()
-    cy.get('[data-test=sign-up-form]').within(() => {
-      cy.get('input[type=email]').type(address)
-      cy.get('input[autocomplete=new-password]').first().type(password)
-      cy.get('input[autocomplete=new-password]').last().type(password)
-      cy.contains('button', 'Create account').click()
-    })
+    cy.findByRole('link', { name: 'Create an account' }).click()
+    cy.findByLabelText('Email address').type(email)
+    cy.findByLabelText('Password').type(password)
+    cy.findByLabelText('Confirm password').type(password)
+    cy.findByRole('button', { name: 'Create account' }).click()
 
     cy.location('pathname').should('eq', '/sign-in')
-    cy.contains('Account created. Please sign in.')
-    cy.get('input[type=email]').should('have.value', address)
-    cy.get('input[type=password]').type(`${password}{enter}`)
+    cy.findByText('Account created. Please sign in.')
+    cy.findByLabelText('Email address').should('have.value', email)
+    cy.findByLabelText('Password').type(`${password}{enter}`)
 
     cy.location('pathname').should('eq', '/tasks')
-    cy.get('[data-test=current-user]').should('have.text', address)
+    cy.findByText(email)
 
     cy.reload()
-    cy.get('[data-test=current-user]').should('have.text', address)
+    cy.findByText(email)
 
-    cy.contains('button', 'Sign out').click()
+    cy.findByRole('button', { name: 'Sign out' }).click()
     cy.location('pathname').should('eq', '/sign-in')
     cy.visit('/tasks')
     cy.location('pathname').should('eq', '/sign-in')
@@ -37,9 +37,9 @@ describe('authentication', () => {
 
   it('shows a generic error for a wrong password', () => {
     cy.visit('/sign-in')
-    cy.get('input[type=email]').type('nobody@example.com')
-    cy.get('input[type=password]').type('wrong-pass{enter}')
+    cy.findByLabelText('Email address').type(uniqueEmail())
+    cy.findByLabelText('Password').type('wrong-pass{enter}')
 
-    cy.get('[role=alert]').should('contain', 'Invalid email address or password')
+    cy.findByRole('alert').should('contain', 'Invalid email address or password')
   })
 })

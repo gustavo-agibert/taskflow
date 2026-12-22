@@ -1,10 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@apollo/client/react'
 import { useForm } from 'react-hook-form'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
-import { applyServerErrors } from '@/lib/form-errors'
+import { submitMutation } from '@/lib/form-errors'
 import { AuthLayout } from './AuthLayout'
 import { FormError, FormField } from './FormField'
 import { MeQuery, SignInMutation } from './operations'
@@ -18,10 +18,10 @@ type Values = z.infer<typeof schema>
 type LocationState = { email?: string; notice?: string; from?: string } | null
 
 export function SignInPage() {
-  const navigate = useNavigate()
   const state = useLocation().state as LocationState
   const [signIn] = useMutation(SignInMutation, {
-    // Put the signed-in user straight into `me`, so guards flip without a refetch.
+    // Put the signed-in user straight into `me`. RedirectIfSignedIn reacts
+    // and sends them on (to `from` or /tasks): the only redirect after sign-in.
     update(cache, { data }) {
       const user = data?.signIn?.user
       if (user) cache.writeQuery({ query: MeQuery, data: { me: user } })
@@ -38,19 +38,11 @@ export function SignInPage() {
   })
 
   const onSubmit = handleSubmit(async (values) => {
-    try {
-      const { data } = await signIn({ variables: values })
-      const result = data?.signIn
-      if (!result) return setError('root.server', { message: 'Something went wrong, try again' })
-      if (result.errors.length) return applyServerErrors(result.errors, setError, [])
-
-      navigate(state?.from ?? '/tasks', { replace: true })
-    } catch (error) {
-      // e.g. RATE_LIMITED comes back as a top-level GraphQL error.
-      setError('root.server', {
-        message: error instanceof Error ? error.message : 'Sign in failed',
-      })
-    }
+    await submitMutation(
+      async () => (await signIn({ variables: values })).data?.signIn,
+      setError,
+      [],
+    )
   })
 
   return (
@@ -60,7 +52,11 @@ export function SignInPage() {
       footer={
         <>
           New here?{' '}
-          <Link to="/sign-up" className="text-foreground underline underline-offset-4">
+          <Link
+            to="/sign-up"
+            state={{ from: state?.from }}
+            className="text-foreground underline underline-offset-4"
+          >
             Create an account
           </Link>
         </>

@@ -1,10 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@apollo/client/react'
 import { useForm } from 'react-hook-form'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
-import { applyServerErrors } from '@/lib/form-errors'
+import { submitMutation } from '@/lib/form-errors'
 import { AuthLayout } from './AuthLayout'
 import { FormError, FormField } from './FormField'
 import { SignUpMutation } from './operations'
@@ -27,6 +27,7 @@ const FIELDS = ['emailAddress', 'password', 'passwordConfirmation'] as const
 
 export function SignUpPage() {
   const navigate = useNavigate()
+  const state = useLocation().state as { from?: string } | null
   const [signUp] = useMutation(SignUpMutation)
   const {
     register,
@@ -36,14 +37,21 @@ export function SignUpPage() {
   } = useForm<Values>({ resolver: zodResolver(schema) })
 
   const onSubmit = handleSubmit(async (values) => {
-    const { data } = await signUp({ variables: values })
-    const result = data?.signUp
-    if (!result) return setError('root.server', { message: 'Something went wrong, try again' })
-    if (result.errors.length) return applyServerErrors(result.errors, setError, FIELDS)
+    const payload = await submitMutation(
+      async () => (await signUp({ variables: values })).data?.signUp,
+      setError,
+      FIELDS,
+    )
+    if (!payload) return
 
-    // Sign up and sign in are separate steps by design.
+    // Sign up and sign in are separate steps by design. Keep `from` so the
+    // user still lands where they were originally going.
     navigate('/sign-in', {
-      state: { email: values.emailAddress, notice: 'Account created. Please sign in.' },
+      state: {
+        email: values.emailAddress,
+        notice: 'Account created. Please sign in.',
+        from: state?.from,
+      },
     })
   })
 
@@ -54,7 +62,11 @@ export function SignUpPage() {
       footer={
         <>
           Already have an account?{' '}
-          <Link to="/sign-in" className="text-foreground underline underline-offset-4">
+          <Link
+            to="/sign-in"
+            state={{ from: state?.from }}
+            className="text-foreground underline underline-offset-4"
+          >
             Sign in
           </Link>
         </>

@@ -1,21 +1,20 @@
 import { ApolloProvider } from '@apollo/client/react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { Toaster } from '@/components/ui/sonner'
-import { createApolloClient, resetStoreSafely, setUnauthenticatedHandler } from '@/lib/apollo'
+import { endSession } from '@/features/auth/session'
+import { createApolloClient } from '@/lib/apollo'
 import { routes } from './app/routes'
 
-export default function App() {
-  const [client] = useState(createApolloClient)
-  const [router] = useState(() => createBrowserRouter(routes))
+const router = createBrowserRouter(routes)
 
+export default function App() {
   // Session ended server-side (expired, signed out elsewhere): forget the
-  // user; the route guard then sends them to sign in.
-  useEffect(() => {
-    setUnauthenticatedHandler(() => {
-      void resetStoreSafely(client)
-    })
-  }, [client])
+  // user locally; the route guard then sends them to sign in.
+  const [client] = useState(() => {
+    const instance = createApolloClient({ onUnauthenticated: () => void endSession(instance) })
+    return instance
+  })
 
   return (
     <ApolloProvider client={client}>

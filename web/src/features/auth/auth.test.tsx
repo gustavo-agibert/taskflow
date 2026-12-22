@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { SignInMutation, SignOutMutation, SignUpMutation } from './operations'
+import { MeQuery, SignInMutation, SignOutMutation, SignUpMutation } from './operations'
 import { renderApp } from '@/test/render'
 import { signedIn, signedOut, user } from '@/test/mocks'
 
@@ -22,7 +22,47 @@ describe('route guards', () => {
   })
 })
 
+describe('session errors', () => {
+  it("shows a retry state instead of 'signed out' when the session can't be checked", async () => {
+    const { router } = renderApp('/tasks', [
+      { request: { query: MeQuery }, error: new Error('Failed to fetch') },
+      signedIn,
+    ])
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't check your session")
+    expect(router.state.location.pathname).toBe('/tasks')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: 'Tasks' })).toBeInTheDocument()
+  })
+})
+
 describe('sign up', () => {
+  it('shows top-level errors such as rate limiting', async () => {
+    const variables = {
+      emailAddress: 'ada@example.com',
+      password: 's3cret-pass',
+      passwordConfirmation: 's3cret-pass',
+    }
+    renderApp('/sign-up', [
+      signedOut,
+      {
+        request: { query: SignUpMutation, variables },
+        result: {
+          errors: [
+            { message: 'Too many attempts, try again later', extensions: { code: 'RATE_LIMITED' } },
+          ],
+        },
+      },
+    ])
+    await userEvent.type(await screen.findByLabelText('Email address'), variables.emailAddress)
+    await userEvent.type(screen.getByLabelText('Password'), variables.password)
+    await userEvent.type(screen.getByLabelText('Confirm password'), variables.passwordConfirmation)
+    await userEvent.click(screen.getByRole('button', { name: 'Create account' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts')
+  })
+
   it('validates on the client before calling the API', async () => {
     renderApp('/sign-up', [signedOut])
     await userEvent.click(await screen.findByRole('button', { name: 'Create account' }))
@@ -138,7 +178,6 @@ describe('sign in', () => {
         request: { query: SignOutMutation },
         result: { data: { signOut: { __typename: 'SignOutPayload', success: true } } },
       },
-      signedOut, // `me` is refetched after the store reset
     ])
     await submit()
 
@@ -147,6 +186,39 @@ describe('sign in', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'))
+  })
+
+  it('returns to the page the user was originally going to', async () => {
+    const { router } = renderApp('/tasks?status=pending', [
+      signedOut,
+      signInWith({ user, errors: [] }),
+    ])
+    await submit()
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/tasks'))
+    expect(router.state.location.search).toBe('?status=pending')
+  })
+
+  it('ignores a redirect target that leaves the app', async () => {
+    const { router } = renderApp(
+      { pathname: '/sign-in', state: { from: '//evil.example/phish' } },
+      [signedOut, signInWith({ user, errors: [] })],
+    )
+    await submit()
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/tasks'))
+  })
+
+  it('stays signed in and says so when signing out fails', async () => {
+    const { router } = renderApp('/tasks', [
+      signedIn,
+      { request: { query: SignOutMutation }, error: new Error('Failed to fetch') },
+    ])
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+
+    expect(await screen.findByText(/Sign out failed/)).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/tasks')
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled()
   })
 
   it('shows top-level errors such as rate limiting', async () => {
