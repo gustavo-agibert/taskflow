@@ -7,6 +7,15 @@ class RateLimiterTest < ActiveSupport::TestCase
     assert_raises(RateLimiter::Exceeded) { RateLimiter.hit!("k", limit: 3, period: 1.minute) }
   end
 
+  test "scales every limit by the configured multiplier" do
+    RateLimiter.singleton_class.alias_method :original_multiplier, :multiplier
+    RateLimiter.define_singleton_method(:multiplier) { 3 }
+    6.times { RateLimiter.hit!("scaled", limit: 2, period: 1.minute) }
+    assert_raises(RateLimiter::Exceeded) { RateLimiter.hit!("scaled", limit: 2, period: 1.minute) }
+  ensure
+    RateLimiter.singleton_class.alias_method :multiplier, :original_multiplier
+  end
+
   test "counts keys independently" do
     3.times { RateLimiter.hit!("a", limit: 3, period: 1.minute) }
 

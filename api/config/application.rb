@@ -46,6 +46,9 @@ module Taskflow
     # Skip views, helpers and assets when generating a new resource.
     config.api_only = true
 
+    # Scales every RateLimiter limit; raised only in the e2e environment.
+    config.x.rate_limit_multiplier = 1
+
     # The React app talks to us through a same-origin proxy and authenticates
     # with a signed, httpOnly session cookie, so API mode needs the cookie
     # middleware back.

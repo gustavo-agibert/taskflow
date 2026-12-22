@@ -1,0 +1,106 @@
+import { CalendarIcon, PencilIcon, Trash2Icon } from 'lucide-react'
+import { memo, useState } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { cn } from '@/lib/utils'
+import { dueLabel } from '../dates'
+import { PRIORITY_LABELS } from '../taskSchema'
+import { useTaskActions, type Task } from '../useTaskActions'
+import { TaskEditor } from './TaskEditor'
+
+const PRIORITY_STYLES = {
+  HIGH: 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300',
+  MEDIUM:
+    'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300',
+  LOW: 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400',
+} as const
+
+// Memoized: Apollo keeps unchanged task objects referentially stable, so a
+// change to one task re-renders only that row.
+export const TaskItem = memo(function TaskItem({ task }: { task: Task }) {
+  const [editing, setEditing] = useState(false)
+  const { setCompleted, deleteTask } = useTaskActions()
+  const pendingSave = task.id.startsWith('temp-') // optimistic, not on the server yet
+
+  if (editing) {
+    return (
+      <li>
+        <TaskEditor task={task} onDone={() => setEditing(false)} />
+      </li>
+    )
+  }
+
+  return (
+    <li
+      aria-busy={pendingSave || undefined}
+      data-test="task"
+      className={cn(
+        'group hover:bg-muted/50 flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors',
+        pendingSave && 'opacity-60',
+      )}
+    >
+      <Checkbox
+        checked={task.completed}
+        disabled={pendingSave}
+        onCheckedChange={(checked) => void setCompleted(task, checked === true)}
+        aria-label={
+          task.completed ? `Mark "${task.title}" as pending` : `Mark "${task.title}" as completed`
+        }
+        className="mt-0.5"
+      />
+      <div className="min-w-0 flex-1">
+        <p
+          className={cn(
+            'text-sm break-words',
+            task.completed && 'text-muted-foreground line-through',
+          )}
+        >
+          {task.title}
+        </p>
+        {task.description && (
+          <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">{task.description}</p>
+        )}
+        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className={PRIORITY_STYLES[task.priority]}>
+            {PRIORITY_LABELS[task.priority]}
+          </Badge>
+          {task.dueOn && (
+            <span
+              className={cn(
+                'inline-flex items-center gap-1 text-xs',
+                task.overdue
+                  ? 'font-medium text-red-600 dark:text-red-400'
+                  : 'text-muted-foreground',
+              )}
+            >
+              <CalendarIcon aria-hidden className="size-3" />
+              <time dateTime={task.dueOn}>{dueLabel(task.dueOn)}</time>
+            </span>
+          )}
+        </div>
+      </div>
+      {/* Always visible on touch screens; revealed on hover/focus on desktop. */}
+      <div className="flex gap-1 transition-opacity focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Edit "${task.title}"`}
+          disabled={pendingSave}
+          onClick={() => setEditing(true)}
+        >
+          <PencilIcon />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Delete "${task.title}"`}
+          disabled={pendingSave}
+          onClick={() => void deleteTask(task)}
+        >
+          <Trash2Icon />
+        </Button>
+      </div>
+    </li>
+  )
+})
