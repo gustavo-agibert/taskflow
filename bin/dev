@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Starts backing services, then the API, job worker and web app together.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+docker compose up -d --wait
+(cd api && bin/rails db:prepare)
+exec foreman start -f Procfile.dev "$@"

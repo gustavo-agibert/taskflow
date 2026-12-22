@@ -1,0 +1,19 @@
+# Redis backs Action Cable so GraphQL subscriptions fan out across processes.
+# It has its own URL so cache eviction or a cache flush never touches pub/sub.
+development:
+  adapter: redis
+  url: <%= ENV.fetch("REDIS_CABLE_URL", "redis://localhost:6379/1") %>
+  channel_prefix: taskflow_development
+
+test:
+  adapter: test
+
+e2e:
+  adapter: redis
+  url: <%= ENV.fetch("REDIS_CABLE_URL", "redis://localhost:6379/3") %>
+  channel_prefix: taskflow_e2e
+
+production:
+  adapter: redis
+  url: <%= ENV["REDIS_CABLE_URL"] %> # cable.yml ERB runs in every env, so no fetch here
+  channel_prefix: taskflow_production

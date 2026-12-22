@@ -1,0 +1,44 @@
+# Local development uses the Postgres container from docker-compose.yml.
+# Everything can be overridden with DATABASE_URL.
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  host: <%= ENV.fetch("DB_HOST", "localhost") %>
+  port: <%= ENV.fetch("DB_PORT", 5432) %>
+  username: <%= ENV.fetch("DB_USER", "postgres") %>
+  password: <%= ENV.fetch("DB_PASSWORD", "postgres") %>
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+
+development:
+  primary:
+    <<: *default
+    database: taskflow_development
+  queue:
+    <<: *default
+    database: taskflow_development_queue
+    migrations_paths: db/queue_migrate
+
+test:
+  <<: *default
+  database: taskflow_test
+
+e2e:
+  <<: *default
+  database: taskflow_e2e
+
+# Production takes everything from the environment and inherits no local
+# credentials, so a missing DATABASE_URL fails at boot instead of silently
+# trying localhost with postgres/postgres.
+production_base: &production_base
+  adapter: postgresql
+  encoding: unicode
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+
+production:
+  primary:
+    <<: *production_base
+    url: <%= ENV["DATABASE_URL"] %>
+  queue:
+    <<: *production_base
+    url: <%= ENV["QUEUE_DATABASE_URL"] || ENV["DATABASE_URL"] %>
+    migrations_paths: db/queue_migrate

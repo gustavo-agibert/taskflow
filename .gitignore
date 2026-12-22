@@ -18,3 +18,7 @@ coverage/
 # Node
 node_modules/
 dist/
+
+# Cypress
+e2e/cypress/screenshots/
+e2e/cypress/videos/

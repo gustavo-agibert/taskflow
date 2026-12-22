@@ -1,0 +1,3 @@
+api: cd api && bin/rails server -p 3000
+jobs: cd api && bin/jobs
+web: cd web && npm run dev
