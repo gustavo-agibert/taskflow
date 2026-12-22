@@ -1,30 +1,49 @@
+import { KeyboardIcon } from 'lucide-react'
+import { useCallback, useState } from 'react'
+import { ThemeMenu } from '@/components/ThemeMenu'
 import { Button } from '@/components/ui/button'
 import { useSession, useSignOut } from '@/features/auth/useSession'
 import { LiveSync } from './components/LiveSync'
 import { NewTaskForm } from './components/NewTaskForm'
 import { SearchBox } from './components/SearchBox'
+import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { SortSelect } from './components/SortSelect'
 import { TaskFilters } from './components/TaskFilters'
 import { TaskList } from './components/TaskList'
 import { useListParams } from './useListParams'
+import { useShortcuts } from './useShortcuts'
 
 export function TasksPage() {
   const { user } = useSession()
   const [signOut, { loading }] = useSignOut()
   const { statusParam, status, search, setSearch } = useListParams()
+  const [helpOpen, setHelpOpen] = useState(false)
+  useShortcuts({ onHelp: useCallback(() => setHelpOpen(true), []) })
 
   if (!user) return null // RequireAuth guarantees a user; this narrows the type
 
   return (
     <div className="min-h-svh">
       <LiveSync />
+      <ShortcutsDialog open={helpOpen} onOpenChange={setHelpOpen} />
       <header className="border-b">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
           <span className="font-semibold tracking-tight">TaskFlow</span>
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <span className="text-muted-foreground truncate text-sm" data-test="current-user">
               {user.emailAddress}
             </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Keyboard shortcuts"
+              aria-keyshortcuts="?"
+              onClick={() => setHelpOpen(true)}
+              className="hidden sm:inline-flex"
+            >
+              <KeyboardIcon aria-hidden />
+            </Button>
+            <ThemeMenu />
             <Button variant="outline" size="sm" onClick={signOut} disabled={loading}>
               Sign out
             </Button>

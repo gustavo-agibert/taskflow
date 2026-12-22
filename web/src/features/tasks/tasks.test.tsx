@@ -505,3 +505,61 @@ describe('task actions', () => {
     expect(screen.getByText('The barista one')).toBeInTheDocument()
   })
 })
+
+describe('keyboard shortcuts', () => {
+  const page = () => [signedIn, countsMock(1, 1), listMock([task('1', 'Buy milk')])]
+  // In <main>: toasts left by earlier tests may mention the same title.
+  const loaded = async () => within(await screen.findByRole('main')).findByText('Buy milk')
+
+  it('focuses the new-task field with n and the search with /', async () => {
+    renderApp('/tasks', page())
+    await loaded()
+
+    await userEvent.keyboard('n')
+    expect(screen.getByRole('textbox', { name: 'New task title' })).toHaveFocus()
+    expect(screen.getByRole('textbox', { name: 'New task title' })).toHaveValue('')
+
+    await userEvent.click(document.body)
+    await userEvent.keyboard('/')
+    expect(screen.getByRole('searchbox', { name: 'Search tasks' })).toHaveFocus()
+  })
+
+  it('switches the filter with 1, 2 and 3', async () => {
+    const { router } = renderApp('/tasks', [
+      ...page(),
+      listMock([], { status: 'PENDING' }),
+      listMock([], { status: 'COMPLETED' }),
+    ])
+    await loaded()
+
+    await userEvent.keyboard('2')
+    expect(router.state.location.search).toBe('?status=pending')
+    await userEvent.keyboard('3')
+    expect(router.state.location.search).toBe('?status=completed')
+    await userEvent.keyboard('1')
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('shows the list of shortcuts with ?', async () => {
+    renderApp('/tasks', page())
+    await loaded()
+
+    await userEvent.keyboard('?')
+    const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })
+    expect(within(dialog).getByText('New task')).toBeInTheDocument()
+
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('stays out of the way while typing', async () => {
+    const { router } = renderApp('/tasks', page())
+    await loaded()
+    const field = screen.getByRole('textbox', { name: 'New task title' })
+
+    await userEvent.type(field, 'n/2?')
+    expect(field).toHaveValue('n/2?')
+    expect(router.state.location.search).toBe('')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})

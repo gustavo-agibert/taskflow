@@ -39,6 +39,8 @@ export function SearchBox({
       />
       <Input
         ref={input}
+        id="task-search"
+        aria-keyshortcuts="/"
         type="search"
         aria-label="Search tasks"
         placeholder="Search tasks"

@@ -26,6 +26,7 @@
     "@fontsource-variable/geist": "^5.3.1",
     "@hookform/resolvers": "^7.0.25",
     "@rails/actioncable": "^8.1.401",
+    "@sentry/react": "^11.29.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "graphql": "^17.1.0",
