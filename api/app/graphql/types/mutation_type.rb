@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
 module Types
-  # Mounted on the schema once the first mutation (signUp) exists:
-  # GraphQL does not allow an empty Mutation type.
   class MutationType < Types::BaseObject
+    field :sign_up, mutation: Mutations::SignUp
+    field :sign_in, mutation: Mutations::SignIn
+    field :sign_out, mutation: Mutations::SignOut
   end
 end

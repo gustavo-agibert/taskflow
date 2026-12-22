@@ -2,24 +2,46 @@
 
 # Single entry point for every GraphQL operation.
 class GraphqlController < ApplicationController
+  # Broad abuse guard for the whole endpoint; tighter per-mutation limits
+  # (e.g. sign-in) live in the mutations via RateLimiter.
+  rate_limit to: 300, within: 1.minute, by: -> { request.remote_ip }, with: -> { render_rate_limited }
+
+  before_action :require_json
+
   # Malformed requests get a GraphQL-shaped 400 instead of an HTML 500.
   rescue_from JSON::ParserError, ArgumentError do |error|
-    render json: { errors: [ { message: "Bad request: #{error.message}" } ] }, status: :bad_request
+    render_error "Bad request: #{error.message}", status: :bad_request
   end
 
   def execute
+    session_cookie = SessionCookie.new(cookies: cookies, request: request)
     result = TaskflowSchema.execute(
       params[:query],
       variables: prepare_variables(params[:variables]),
       operation_name: params[:operationName],
-      context: {}
+      context: {
+        current_user: session_cookie.current_session&.user,
+        session_cookie: session_cookie,
+        request: request
+      }
     )
     render json: result
   end
 
   private
 
-  # Variables may arrive as a JSON string (form posts) or a hash (JSON body).
+  # CSRF defense. The session cookie is SameSite=Lax, and on top of that we
+  # only accept application/json: a cross-site <form> can't send that
+  # content type, and a cross-origin fetch with it triggers a CORS
+  # preflight, which this API never approves. Apollo Server uses the same
+  # strategy; it needs no token plumbing in the client.
+  def require_json
+    return if request.media_type == "application/json"
+
+    render_error "Requests must be sent as application/json", status: :unsupported_media_type
+  end
+
+  # Variables arrive as a hash, or as a JSON-encoded string from some clients.
   def prepare_variables(variables)
     case variables
     when String then variables.present? ? JSON.parse(variables) : {}
@@ -27,5 +49,15 @@ class GraphqlController < ApplicationController
     when nil then {}
     else raise ArgumentError, "Unexpected variables: #{variables.inspect}"
     end
+  end
+
+  def render_rate_limited
+    render_error "Too many requests, slow down", status: :too_many_requests, code: "RATE_LIMITED"
+  end
+
+  def render_error(message, status:, code: nil)
+    error = { message: message }
+    error[:extensions] = { code: code } if code
+    render json: { errors: [ error ] }, status: status
   end
 end
