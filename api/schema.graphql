@@ -1,0 +1,6 @@
+type Query {
+  """
+  Health check for the GraphQL endpoint.
+  """
+  ping: String!
+}

@@ -1,0 +1,17 @@
+{
+  "name": "taskflow-e2e",
+  "scripts": {
+    "test": "cypress run",
+    "cy:open": "cypress open",
+    "cy:run": "cypress run"
+  },
+  "private": true,
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "cypress": "^16.6.0",
+    "typescript": "^7.1.2"
+  },
+  "allowScripts": {
+    "cypress@16.6.0": true
+  }
+}

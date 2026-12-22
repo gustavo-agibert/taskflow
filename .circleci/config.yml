@@ -1,0 +1,89 @@
+version: 2.1
+
+orbs:
+  node: circleci/node@7
+
+# Postgres and Redis run as sidecar containers for jobs that need a database.
+executors:
+  ruby-with-services:
+    docker:
+      - image: cimg/ruby:3.4-browsers
+        environment:
+          RAILS_ENV: test
+          DB_HOST: localhost
+          DB_USER: postgres
+          DB_PASSWORD: postgres
+          REDIS_URL: redis://localhost:6379/0
+      - image: cimg/postgres:17.0
+        environment:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+      - image: cimg/redis:7.4
+  node:
+    docker:
+      - image: cimg/node:24.11
+
+commands:
+  api-deps:
+    steps:
+      - restore_cache:
+          keys: [gems-v1-{{ checksum "api/Gemfile.lock" }}]
+      - run: cd api && bundle config set path vendor/bundle && bundle install --jobs 4
+      - save_cache:
+          key: gems-v1-{{ checksum "api/Gemfile.lock" }}
+          paths: [api/vendor/bundle]
+
+jobs:
+  api:
+    executor: ruby-with-services
+    steps:
+      - checkout
+      - api-deps
+      - run: { name: Rubocop, command: cd api && bin/rubocop }
+      - run: { name: Brakeman, command: cd api && bin/brakeman -q --no-pager }
+      - run: { name: Bundler audit, command: cd api && bin/bundler-audit check --update }
+      - run: { name: Wait for Postgres, command: dockerize -wait tcp://localhost:5432 -timeout 1m }
+      - run: { name: Prepare DB, command: cd api && bin/rails db:prepare }
+      - run: { name: Minitest, command: cd api && bin/rails test }
+      - store_artifacts: { path: api/coverage }
+
+  web:
+    executor: node
+    steps:
+      - checkout
+      - node/install-packages: { app-dir: web }
+      - run: { name: Lint, command: cd web && npm run lint }
+      - run: { name: Format, command: cd web && npm run format:check }
+      - run: { name: Typecheck, command: cd web && npm run typecheck }
+      - run: { name: Unit tests, command: cd web && npm test }
+      - run: { name: Build, command: cd web && npm run build }
+
+  e2e:
+    executor: ruby-with-services
+    steps:
+      - checkout
+      - node/install: { node-version: "24" }
+      - api-deps
+      - node/install-packages: { app-dir: web }
+      - node/install-packages: { app-dir: e2e }
+      - run: { name: Wait for Postgres, command: dockerize -wait tcp://localhost:5432 -timeout 1m }
+      - run: { name: Prepare DB, command: cd api && RAILS_ENV=test bin/rails db:prepare }
+      - run:
+          name: Start API
+          background: true
+          command: cd api && RAILS_ENV=test bin/rails server -p 3000
+      - run:
+          name: Start web
+          background: true
+          command: cd web && npm run dev -- --host 127.0.0.1
+      - run: { name: Wait for apps, command: npx --yes wait-on -t 120000 http://127.0.0.1:3000/up http://127.0.0.1:5173 }
+      - run: { name: Cypress, command: cd e2e && npx cypress run }
+      - store_artifacts: { path: e2e/cypress/screenshots }
+
+workflows:
+  ci:
+    jobs:
+      - api
+      - web
+      - e2e:
+          requires: [api, web]
