@@ -1,0 +1,23 @@
+# frozen_string_literal: true
+
+module Mutations
+  # Shared lookup for mutations that act on one task. Every lookup goes
+  # through current_user.tasks, so another user's task is "not found".
+  #
+  # Payload convention: `task` is null only when `errors` is not empty.
+  class TaskMutation < BaseMutation
+    field :task, Types::TaskType, null: true
+
+    private
+
+    def find_task!(id, scope: :kept)
+      raw_id = TaskflowSchema.decode_id(id, "Task")
+      task = current_user.tasks.public_send(scope).find_by(id: raw_id) if raw_id
+      task or raise GraphQL::ExecutionError.new("Task not found", extensions: { code: "NOT_FOUND" })
+    end
+
+    def saved(task)
+      task.save ? { task: task, errors: [] } : { task: nil, errors: errors_from(task) }
+    end
+  end
+end

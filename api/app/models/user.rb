@@ -4,6 +4,11 @@ class User < ApplicationRecord
 
   has_secure_password
   has_many :sessions, dependent: :destroy
+  has_many :tasks, dependent: :delete_all # no task callbacks to run; one DELETE
+
+  # The user's preferred task order; "manual" enables drag-and-drop.
+  enum :sort_mode, { manual: 0, newest: 1, due_date: 2, priority: 3 }, default: :newest,
+                   validate: true, prefix: :sorted_by
 
   normalizes :email_address, with: ->(email) { email.strip.downcase }
 
