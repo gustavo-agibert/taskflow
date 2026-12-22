@@ -123,5 +123,25 @@ describe("tasks", () => {
         "First",
       ]),
     );
+
+    const order = (expected: string[]) =>
+      titles().should(($p) =>
+        expect($p.toArray().map((p) => p.textContent)).to.deep.eq(expected),
+      );
+
+    // Up: "First" back to the top.
+    cy.findByRole("button", { name: 'Reorder "First"' }).focus().type(" ");
+    cy.focused().type("{upArrow}");
+    cy.focused().type("{upArrow}");
+    cy.focused().type(" ");
+    order(["First", "Second", "Third"]);
+
+    // Escape cancels: nothing moves, nothing is saved.
+    cy.findByRole("button", { name: 'Reorder "First"' }).focus().type(" ");
+    cy.focused().type("{downArrow}");
+    cy.focused().type("{esc}");
+    order(["First", "Second", "Third"]);
+    cy.reload();
+    order(["First", "Second", "Third"]);
   });
 });

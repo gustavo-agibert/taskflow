@@ -63,8 +63,10 @@ export function TaskList({ status, search, sort }: Props) {
   const hasMore = !!connection?.pageInfo.hasNextPage
   const endCursor = connection?.pageInfo.endCursor
 
+  // No page loads mid-drag: the list would change under the pointer.
+  const dragging = useRef(false)
   const loadMore = () => {
-    if (loadingMore || !hasMore) return
+    if (loadingMore || !hasMore || dragging.current) return
     fetchMore({ variables: { after: endCursor } }).catch((e) =>
       toast.error(`Couldn't load more tasks. ${friendlyErrorMessage(e)}`),
     )
@@ -112,7 +114,12 @@ export function TaskList({ status, search, sort }: Props) {
   return (
     <div>
       {sort === 'MANUAL' ? (
-        <SortableTaskList tasks={tasks} />
+        <SortableTaskList
+          tasks={tasks}
+          onDraggingChange={(value) => {
+            dragging.current = value
+          }}
+        />
       ) : (
         <ul aria-label="Tasks" className="space-y-1">
           {tasks.map((task) => (

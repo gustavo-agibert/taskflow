@@ -40,6 +40,23 @@ class TasksQueryTest < ActionDispatch::IntegrationTest
     assert_equal "Buy groceries", titles(sort: "MANUAL").first
   end
 
+  # The server half of the guarantee: a move only renumbers the rows between
+  # the old and new spot, so a cursor on any other row stays valid. (A move
+  # that involves the cursor's own row is handled by the client refetching.)
+  test "a reorder above the cursor doesn't make the next page skip tasks" do
+    users(:one).sorted_by_manual!
+    tasks(:report).update_columns(position: 10)
+    tasks(:dentist).update_columns(position: 20) # gaps, as soft-deletes leave them
+    users(:one).tasks.create!(title: "Walk the dog").update_columns(position: 30)
+    first = graphql(TASKS, variables: { sort: "MANUAL", first: 3 }).dig("data", "tasks")
+
+    moved = graphql("mutation($id: ID!, $after: ID) { moveTask(id: $id, afterId: $after) { errors { message } } }",
+                    variables: { id: gid(tasks(:groceries)), after: gid(tasks(:report)) })
+    assert_empty moved.dig("data", "moveTask", "errors")
+
+    assert_equal [ "Walk the dog" ], titles(sort: "MANUAL", first: 3, after: first.dig("pageInfo", "endCursor"))
+  end
+
   test "paginates with cursors" do
     first = graphql(TASKS, variables: { sort: "MANUAL", first: 2 }).dig("data", "tasks")
     assert first.dig("pageInfo", "hasNextPage")

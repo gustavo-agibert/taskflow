@@ -233,7 +233,9 @@ export function useTaskActions() {
         optimisticResponse: {
           moveTask: {
             __typename: 'MoveTaskPayload',
-            movedTasks: [{ __typename: 'Task', id: task.id, position: task.position }],
+            // Positions are the server's to assign; the list order is
+            // updated locally (see update below).
+            movedTasks: [],
             errors: [],
           },
         },

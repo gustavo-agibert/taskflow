@@ -80,15 +80,27 @@ export function updateTaskLists(cache: ApolloCache, change: TaskListChange) {
           case 'moved': {
             // Only the manual order changes; other sorts ignore position.
             if (key.sort !== 'MANUAL') return existing
-            const moving = existing.edges.find((e) => idOf(e) === change.id)
-            if (!moving) return existing
-            const rest = existing.edges.filter((e) => e !== moving)
+            const from = existing.edges.findIndex((e) => idOf(e) === change.id)
+            const rest = existing.edges.filter((_, i) => i !== from)
             const at =
               change.afterId === null ? 0 : rest.findIndex((e) => idOf(e) === change.afterId) + 1
-            // The anchor isn't in this list (filtered out, or not loaded yet):
-            // only the server knows where the task lands here.
-            if (at === 0 && change.afterId !== null) return DELETE
-            return { ...existing, edges: [...rest.slice(0, at), moving, ...rest.slice(at)] }
+            const anchorLoaded = change.afterId === null || at > 0
+            // Only the server knows where the task lands when this list
+            // doesn't hold both the task and its anchor (filtered out, or on
+            // a page not loaded yet).
+            if (from === -1 || !anchorLoaded)
+              return from === -1 && !anchorLoaded ? existing : DELETE
+            // The next page continues from the last loaded row's position.
+            // The server renumbers only the rows between the old and new
+            // spot, so that cursor stays valid unless the last row itself is
+            // part of the move.
+            const last = existing.edges.length - 1
+            const hasNextPage = (existing.pageInfo as { hasNextPage?: boolean })?.hasNextPage
+            if (hasNextPage && (from === last || at >= last)) return DELETE
+            return {
+              ...existing,
+              edges: [...rest.slice(0, at), existing.edges[from], ...rest.slice(at)],
+            }
           }
 
           case 'added': {
