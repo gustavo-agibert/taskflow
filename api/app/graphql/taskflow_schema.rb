@@ -3,6 +3,11 @@
 class TaskflowSchema < GraphQL::Schema
   query(Types::QueryType)
   mutation(Types::MutationType)
+  subscription(Types::SubscriptionType)
+
+  # Subscriptions are delivered through Action Cable (Redis pub/sub), see
+  # GraphqlChannel.
+  use GraphQL::Subscriptions::ActionCableSubscriptions
 
   # Batch-loads records to avoid N+1 queries (fiber-based).
   use GraphQL::Dataloader

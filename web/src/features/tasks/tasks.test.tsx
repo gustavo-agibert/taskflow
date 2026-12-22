@@ -9,6 +9,7 @@ import {
   DeleteTaskMutation,
   RestoreTaskMutation,
   TaskCountsQuery,
+  TaskEventsSubscription,
   TasksQuery,
   UpdateTaskMutation,
 } from './operations'
@@ -176,6 +177,74 @@ describe('manual order', () => {
     renderApp('/tasks', [signedIn, countsMock(1, 1), listMock([task('1', 'Buy milk')])])
     await screen.findByText('Buy milk')
     expect(screen.queryByRole('button', { name: /Reorder/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('live updates', () => {
+  it('shows a task created in another tab, and refreshes the counts', async () => {
+    const elsewhere = task('9', 'Added on my phone')
+    renderApp(
+      '/tasks',
+      [
+        signedIn,
+        {
+          request: { query: TaskCountsQuery, variables: { search: null } },
+          result: vi
+            .fn()
+            .mockReturnValueOnce(countsMock(1, 1).result)
+            .mockReturnValue(countsMock(2, 2).result),
+          maxUsageCount: Number.POSITIVE_INFINITY,
+        },
+        listMock([task('1', 'Buy milk')]),
+        {
+          request: { query: TaskEventsSubscription },
+          result: {
+            data: {
+              taskEvents: {
+                __typename: 'TaskEvent',
+                kind: 'CREATED',
+                afterId: null,
+                task: elsewhere,
+              },
+            },
+          },
+          delay: 50,
+        },
+      ],
+      { live: true },
+    )
+
+    await waitFor(() => expect(rows()[0]).toHaveTextContent('Added on my phone'))
+    expect(await screen.findByRole('link', { name: /All\s*2/ })).toBeInTheDocument()
+  })
+
+  it('removes a task deleted in another tab', async () => {
+    renderApp(
+      '/tasks',
+      [
+        signedIn,
+        countsMock(2, 2),
+        listMock([task('1', 'Buy milk'), task('2', 'Walk dog')]),
+        {
+          request: { query: TaskEventsSubscription },
+          result: {
+            data: {
+              taskEvents: {
+                __typename: 'TaskEvent',
+                kind: 'DELETED',
+                afterId: null,
+                task: task('1', 'Buy milk'),
+              },
+            },
+          },
+          delay: 50,
+        },
+      ],
+      { live: true },
+    )
+
+    await screen.findByText('Walk dog')
+    await waitFor(() => expect(screen.queryByText('Buy milk')).not.toBeInTheDocument())
   })
 })
 

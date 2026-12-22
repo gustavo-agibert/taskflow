@@ -1,4 +1,4 @@
-import type { ApolloCache, Reference } from '@apollo/client'
+import type { ApolloCache, ObservableQuery, Reference } from '@apollo/client'
 import type { SortMode, TaskStatus } from '@/gql/graphql'
 
 // Apollo keeps one `tasks` list per (status, search, sort) combination
@@ -121,3 +121,15 @@ export function updateTaskLists(cache: ApolloCache, change: TaskListChange) {
     },
   })
 }
+
+// For onQueryUpdated (mutations and live events): called for each on-screen
+// query a cache update touched, and for refetchQueries.
+// - Tab counts depend on server-side search matching, so they're refetched
+//   (one cheap grouped query) rather than recomputed locally.
+// - A list the update dropped (DELETE above) is refetched explicitly:
+//   Apollo's own "refetch when data goes missing" backs off when the same
+//   list goes missing twice in a row (e.g. delete, then undo).
+// Returning undefined keeps the normal cache update; `false` would block
+// it, leaving optimistic rows on screen.
+export const refetchIfIncomplete = (query: ObservableQuery, diff: { complete?: boolean }) =>
+  query.queryName === 'TaskCounts' || !diff.complete ? query.refetch() : undefined

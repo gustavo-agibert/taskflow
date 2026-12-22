@@ -6,7 +6,7 @@ module Mutations
     argument :id, ID, required: true
 
     def resolve(id:)
-      { task: find_task!(id).discard!, errors: [] }
+      published(:deleted, find_task!(id).discard!)
     end
   end
 end

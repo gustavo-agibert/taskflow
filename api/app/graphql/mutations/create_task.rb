@@ -8,7 +8,7 @@ module Mutations
     argument :due_on, GraphQL::Types::ISO8601Date, required: false
 
     def resolve(**attributes)
-      saved(current_user.tasks.new(attributes.slice(:title, :description, :priority, :due_on).compact))
+      saved(current_user.tasks.new(attributes.slice(:title, :description, :priority, :due_on).compact), event: :created)
     end
   end
 end

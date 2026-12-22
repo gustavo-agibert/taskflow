@@ -19,6 +19,7 @@ module Mutations
 
       after = find_task!(after_id) if after_id
       moved = Tasks::Move.call(task: task, after: after)
+      TaskEvents.publish(:moved, task, after: after)
       { task: moved.find { _1.id == task.id } || task, moved_tasks: moved, errors: [] }
     rescue Tasks::Move::Error => e
       failure(e.message)

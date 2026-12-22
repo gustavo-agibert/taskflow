@@ -1,4 +1,5 @@
 import type { ApolloClient } from '@apollo/client'
+import { disconnectLive } from '@/lib/apollo'
 import { MeQuery } from './operations'
 
 const ending = new WeakSet<ApolloClient>()
@@ -15,6 +16,7 @@ export async function endSession(client: ApolloClient) {
   if (ending.has(client)) return
   ending.add(client)
   try {
+    disconnectLive(client)
     client.writeQuery({ query: MeQuery, data: { me: null } })
     await new Promise((resolve) => setTimeout(resolve, 0)) // let React unmount protected routes
     client.cache.modify({

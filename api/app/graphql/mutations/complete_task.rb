@@ -8,7 +8,7 @@ module Mutations
     argument :id, ID, required: true
 
     def resolve(id:)
-      { task: find_task!(id).complete!, errors: [] }
+      published(:completed, find_task!(id).complete!)
     end
   end
 end

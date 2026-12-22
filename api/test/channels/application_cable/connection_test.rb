@@ -8,6 +8,7 @@ module ApplicationCable
       connect
 
       assert_equal users(:one), connection.current_user
+      assert_equal users(:one).sessions.last, connection.current_session
     end
 
     test "rejects a connection without a session" do

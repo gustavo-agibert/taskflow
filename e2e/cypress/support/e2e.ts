@@ -7,6 +7,8 @@ declare global {
     interface Chainable {
       /** Creates a fresh account and signs in through the API (no UI). */
       signUpAndSignIn(): Chainable<string>;
+      /** Runs a GraphQL operation as the signed-in user, like another device would. */
+      gql(query: string, variables?: Record<string, unknown>): Chainable<any>;
     }
   }
 }
@@ -43,5 +45,11 @@ Cypress.Commands.add("signUpAndSignIn", () => {
     .should("be.empty");
   return cy.wrap(emailAddress);
 });
+
+Cypress.Commands.add(
+  "gql",
+  (query: string, variables: Record<string, unknown> = {}) =>
+    graphql(query, variables),
+);
 
 export {};

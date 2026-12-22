@@ -16,8 +16,16 @@ module Mutations
       task or raise GraphQL::ExecutionError.new("Task not found", extensions: { code: "NOT_FOUND" })
     end
 
-    def saved(task)
-      task.save ? { task: task, errors: [] } : { task: nil, errors: errors_from(task) }
+    def saved(task, event:)
+      return { task: nil, errors: errors_from(task) } unless task.save
+
+      published(event, task)
+    end
+
+    # Success payload, after telling the user's other tabs and devices.
+    def published(event, task, after: nil)
+      TaskEvents.publish(event, task, after: after)
+      { task: task, errors: [] }
     end
   end
 end
