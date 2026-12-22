@@ -30,9 +30,7 @@ export function TaskFilters({ current, search }: { current: StatusParam; search:
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                  active
-                    ? 'bg-background shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground',
+                  active ? 'bg-background shadow-sm' : 'text-foreground/80 hover:text-foreground', // muted-foreground on bg-muted fails AA contrast
                 )}
               >
                 {label}

@@ -4,10 +4,13 @@ orbs:
   node: circleci/node@7
 
 # Postgres and Redis run as sidecar containers for jobs that need a database.
+# Images are pinned to exact versions, matching mise.toml and
+# docker-compose.yml, so CI runs what developers run and a new upstream
+# image can't break the build unannounced. Bump them together.
 executors:
   ruby-with-services:
     docker:
-      - image: cimg/ruby:3.4-browsers
+      - image: cimg/ruby:3.4.13-browsers
         environment:
           RAILS_ENV: test
           DB_USER: postgres
@@ -19,14 +22,14 @@ executors:
           DB_HOST: 127.0.0.1
           API_URL: http://127.0.0.1:3000
           CYPRESS_BASE_URL: http://127.0.0.1:5173
-      - image: cimg/postgres:17.0
+      - image: cimg/postgres:17.12
         environment:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-      - image: cimg/redis:7.4
+      - image: cimg/redis:7.4.12
   node:
     docker:
-      - image: cimg/node:24.11
+      - image: cimg/node:24.24.0
 
 commands:
   api-deps:
@@ -68,7 +71,7 @@ jobs:
       - checkout
       # The -browsers image ships a Node version we don't control; pin to the
       # same major as mise.toml (Vite 8 / jsdom need a recent Node).
-      - node/install: { node-version: "24" }
+      - node/install: { node-version: "24.24.0" }
       - api-deps
       - node/install-packages: { app-dir: web }
       - restore_cache:

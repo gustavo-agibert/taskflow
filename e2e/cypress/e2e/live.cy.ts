@@ -10,6 +10,12 @@ describe("live updates", () => {
     cy.signUpAndSignIn();
     cy.visit("/tasks");
     cy.findByText("No tasks yet");
+    // Subscribed: changes made from now on reach this tab.
+    cy.get("[data-test=live-status]").should(
+      "have.attr",
+      "data-status",
+      "live",
+    );
   });
 
   it("shows tasks created, completed and deleted on another device", () => {
