@@ -3,6 +3,18 @@ require "test_helper"
 class GraphqlChannelTest < ActionCable::Channel::TestCase
   SUBSCRIBE = "subscription { taskEvents { kind afterId task { id title } } }"
 
+  # The test stub records streams but never confirms them; Redis does,
+  # once its SUBSCRIBE succeeds. This confirms each one at once.
+  CONFIRM_AT_ONCE = Module.new do
+    def stream_from(...)
+      super.tap { ensure_confirmation_sent }
+    end
+  end
+
+  def subscribe(...)
+    super.tap { subscription.singleton_class.prepend(CONFIRM_AT_ONCE) unless @slow_redis }
+  end
+
   setup do
     @user = users(:one)
     stub_connection current_user: @user, current_session: @user.sessions.create!
@@ -27,6 +39,77 @@ class GraphqlChannelTest < ActionCable::Channel::TestCase
       assert_equal "Only subscriptions are supported on this channel", message.dig("result", "errors", 0, "message")
     end
     assert @user.sessions.exists?, "the mutation must not have run"
+  end
+
+  test "replies only once Redis confirms every new stream, so no event falls in a gap" do
+    unsubscribe
+    @slow_redis = true
+    subscribe
+
+    perform :execute, "query" => SUBSCRIBE
+    assert_equal 2, subscription.streams.size # the subscription's and the event stream
+    assert_nil transmissions.last, "replied before the streams were live"
+
+    subscription.send(:ensure_confirmation_sent)
+    assert_nil transmissions.last
+    subscription.send(:ensure_confirmation_sent)
+    assert transmissions.sole["more"]
+  end
+
+  def slow_subscribe
+    unsubscribe
+    @slow_redis = true
+    subscribe
+  end
+
+  def confirm = subscription.send(:ensure_confirmation_sent)
+
+  test "marks the subscribe reply as an acknowledgement" do
+    perform :execute, "query" => SUBSCRIBE
+    assert transmissions.last["ack"]
+  end
+
+  test "counts a confirmation whose stream was stopped meanwhile" do
+    slow_subscribe
+    perform :execute, "query" => SUBSCRIBE
+    subscription.stop_all_streams
+
+    2.times { confirm }
+    assert transmissions.sole["more"], "the reply was stuck"
+  end
+
+  test "a later reply waits for every stream requested before it" do
+    slow_subscribe
+    perform :execute, "query" => SUBSCRIBE
+    perform :execute, "query" => SUBSCRIBE.sub("title", "title completed")
+    assert_equal 4, subscription.streams.size
+
+    2.times { confirm }
+    assert_equal 1, transmissions.size, "only the first is live yet"
+    2.times { confirm }
+    assert_equal 2, transmissions.size
+  end
+
+  test "replies anyway if Redis never confirms" do
+    slow_subscribe
+    perform :execute, "query" => SUBSCRIBE
+    entry = subscription.instance_variable_get(:@pending_replies).sole
+    entry[:timer].cancel
+
+    subscription.send(:reply_overdue, entry)
+    assert transmissions.sole["more"]
+  end
+
+  test "drops waiting replies when the channel closes" do
+    slow_subscribe
+    perform :execute, "query" => SUBSCRIBE
+    entry = subscription.instance_variable_get(:@pending_replies).sole
+    unsubscribe
+
+    assert_not entry[:timer].pending?, "the timeout was not cancelled"
+    2.times { confirm }
+    subscription.send(:reply_overdue, entry)
+    assert_empty transmissions
   end
 
   def last_error = transmissions.last.dig("result", "errors", 0, "message")

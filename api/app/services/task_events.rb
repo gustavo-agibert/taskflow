@@ -1,5 +1,11 @@
 # Publishes a task change to every open socket of its owner.
 #
+# SHOWCASE: live sync across tabs and devices (GraphQL subscriptions over
+# Action Cable and Redis) is more than a personal task list needs; a
+# refetch on focus would do. It is here to show real-time delivery done
+# carefully: per-user scoping, after-commit publishing, socket limits and
+# session checks (see GraphqlChannel), and catch-up after reconnects.
+#
 # Delivery waits for the surrounding transaction (if any) to commit, so no
 # tab is told about a change it can't read yet, or one that was rolled
 # back. It is best effort: a failure here (e.g. Redis down) must never fail

@@ -1,6 +1,8 @@
 import { gql } from '@apollo/client'
 import { execute } from '@apollo/client/link'
 import { ActionCableLink } from './cable-link'
+import { setLiveStatus, useLiveStatus } from './live-status'
+import { renderHook } from '@testing-library/react'
 
 type Mixin = {
   connected: (this: { perform: typeof perform }) => void
@@ -62,6 +64,7 @@ describe('ActionCableLink', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mixins = []
+    setLiveStatus('connecting')
   })
 
   it('subscribes on the GraphqlChannel once connected', () => {
@@ -77,11 +80,14 @@ describe('ActionCableLink', () => {
 
   it('emits results, skips the empty acknowledgement, and completes when the server is done', () => {
     const { next, complete } = subscribe(new ActionCableLink())
-    mixin.received({ result: {}, more: true })
+    mixin.received({ result: {}, more: true, ack: true })
+    mixin.received({ result: { data: {} }, more: true, ack: true }) // the subscribe reply
+    mixin.received({ result: { data: {} }, more: true }) // not an ack: an event, passed on
     mixin.received({ result: { data: { taskEvents: { kind: 'CREATED' } } }, more: true })
     mixin.received({ result: { errors: [{ message: 'nope' }] }, more: false })
 
     expect(next.mock.calls.map(([r]) => r)).toEqual([
+      { data: {} },
       { data: { taskEvents: { kind: 'CREATED' } } },
       { errors: [{ message: 'nope' }] },
     ])
@@ -159,5 +165,30 @@ describe('ActionCableLink', () => {
 
     expect(unsubscribe).toHaveBeenCalledOnce()
     expect(disconnect).toHaveBeenCalledOnce()
+  })
+
+  it('reports live once the server acknowledges, and connecting after a drop', () => {
+    const { result, rerender } = renderHook(() => useLiveStatus())
+    subscribe(new ActionCableLink())
+    mixin.received({ result: { data: {} }, more: true })
+    rerender()
+    expect(result.current).toBe('connecting') // only an ack counts
+    mixin.received({ result: { data: {} }, more: true, ack: true })
+    rerender()
+    expect(result.current).toBe('live')
+
+    mixin.disconnected({ willAttemptReconnect: true })
+    rerender()
+    expect(result.current).toBe('connecting')
+  })
+
+  it('is no longer live once the last subscription closes', () => {
+    const { result, rerender } = renderHook(() => useLiveStatus())
+    const { sub } = subscribe(new ActionCableLink())
+    mixin.received({ result: { data: {} }, more: true, ack: true })
+    sub.unsubscribe()
+    rerender()
+
+    expect(result.current).toBe('connecting')
   })
 })

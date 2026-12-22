@@ -2,8 +2,10 @@ import { ApolloLink } from '@apollo/client'
 import { createConsumer, type Consumer } from '@rails/actioncable'
 import { GraphQLError, print } from 'graphql'
 import { Observable, share } from 'rxjs'
+import { setLiveStatus } from './live-status'
 
-type Payload = { result: ApolloLink.Result; more: boolean }
+// `ack` marks the server's reply to the subscribe (see GraphqlChannel).
+type Payload = { result: ApolloLink.Result; more: boolean; ack?: boolean }
 
 type Options = {
   url?: string
@@ -24,7 +26,7 @@ const unauthenticated = () =>
   new GraphQLError('Your session has ended', { extensions: { code: 'UNAUTHENTICATED' } })
 
 // Carries GraphQL subscriptions over Action Cable (the API's GraphqlChannel).
-// Hand-written rather than taking a dependency, because the usual
+// SHOWCASE: hand-written rather than taking a dependency, because the usual
 // ActionCableLink targets Apollo 3's Observable, not Apollo 4's rxjs.
 //
 // One socket per client, opened on the first subscription. Same origin
@@ -78,6 +80,7 @@ export class ActionCableLink extends ApolloLink {
           },
           disconnected({ willAttemptReconnect }: { willAttemptReconnect?: boolean } = {}) {
             link.missedEvents = true
+            setLiveStatus('connecting')
             // The server closed the socket for good: its session is gone.
             if (willAttemptReconnect === false && link.consumer) {
               link.options.onUnauthenticated?.()
@@ -88,9 +91,12 @@ export class ActionCableLink extends ApolloLink {
             link.options.onUnauthenticated?.()
             observer.error(unauthenticated())
           },
-          received({ result, more }: Payload) {
-            // The subscribe acknowledgement carries no data; skip it.
-            if (result.data || result.errors) observer.next(result)
+          received({ result, more, ack }: Payload) {
+            // The subscribe reply: events flow from now on. graphql-ruby
+            // sends it with no data, so there is usually nothing to emit.
+            const empty = !result.errors && Object.keys(result.data ?? {}).length === 0
+            if (ack && more) setLiveStatus('live')
+            if (!(ack && empty)) observer.next(result)
             if (!more) observer.complete()
           },
         },
@@ -99,6 +105,9 @@ export class ActionCableLink extends ApolloLink {
       return () => {
         this.shared.delete(key)
         channel.unsubscribe()
+        // Nothing subscribed any more (e.g. remounting): not live until the
+        // next acknowledgement.
+        if (this.shared.size === 0) setLiveStatus('connecting')
       }
     })
   }
@@ -109,6 +118,7 @@ export class ActionCableLink extends ApolloLink {
     const consumer = this.consumer
     this.consumer = null // first, so the close isn't taken for a refusal
     consumer?.disconnect()
+    setLiveStatus('connecting')
     this.missedEvents = false
   }
 }

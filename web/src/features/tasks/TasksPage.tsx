@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react'
 import { ThemeMenu } from '@/components/ThemeMenu'
 import { Button } from '@/components/ui/button'
 import { useSession, useSignOut } from '@/features/auth/useSession'
+import { LiveIndicator } from './components/LiveIndicator'
 import { LiveSync } from './components/LiveSync'
 import { NewTaskForm } from './components/NewTaskForm'
 import { SearchBox } from './components/SearchBox'
@@ -30,6 +31,7 @@ export function TasksPage() {
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
           <span className="font-semibold tracking-tight">TaskFlow</span>
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <LiveIndicator />
             <span className="text-muted-foreground truncate text-sm" data-test="current-user">
               {user.emailAddress}
             </span>
