@@ -3,7 +3,7 @@ require "test_helper"
 class AuthenticationTest < ActionDispatch::IntegrationTest
   SIGN_UP = <<~GQL
     mutation($email: String!, $password: String!, $confirmation: String!) {
-      signUp(input: { emailAddress: $email, password: $password, passwordConfirmation: $confirmation }) {
+      signUp(emailAddress: $email, password: $password, passwordConfirmation: $confirmation) {
         user { id emailAddress }
         errors { path message }
       }
@@ -12,14 +12,14 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
 
   SIGN_IN = <<~GQL
     mutation($email: String!, $password: String!) {
-      signIn(input: { emailAddress: $email, password: $password }) {
+      signIn(emailAddress: $email, password: $password) {
         user { emailAddress }
         errors { path message }
       }
     }
   GQL
 
-  SIGN_OUT = "mutation { signOut(input: {}) { success errors { message } } }"
+  SIGN_OUT = "mutation { signOut { success errors { message } } }"
   ME = "{ me { emailAddress } }"
 
   test "full flow: sign up, then sign in, then sign out" do
@@ -89,14 +89,74 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     assert_nil graphql(ME).dig("data", "me")
   end
 
-  test "repeated sign-in attempts are rate limited" do
-    RateLimiter.store = ActiveSupport::Cache::MemoryStore.new
-    10.times { graphql(SIGN_IN, variables: { email: "x@example.com", password: "wrong-pass" }) }
+  test "repeated sign-in attempts for one account are rate limited, ignoring email case" do
+    5.times { graphql(SIGN_IN, variables: { email: "x@example.com", password: "wrong-pass" }) }
+    5.times { graphql(SIGN_IN, variables: { email: " X@Example.COM", password: "wrong-pass" }) }
 
     body = graphql(SIGN_IN, variables: { email: "x@example.com", password: "wrong-pass" })
     assert_equal "RATE_LIMITED", body.dig("errors", 0, "extensions", "code")
-  ensure
-    RateLimiter.store = nil
+  end
+
+  test "one IP spraying many accounts is rate limited" do
+    50.times { |i| graphql(SIGN_IN, variables: { email: "user#{i}@example.com", password: "wrong-pass" }) }
+
+    body = graphql(SIGN_IN, variables: { email: "fresh@example.com", password: "wrong-pass" })
+    assert_equal "RATE_LIMITED", body.dig("errors", 0, "extensions", "code")
+  end
+
+  test "one account attacked from rotating IPs is rate limited" do
+    20.times do |i|
+      post "/graphql", params: { query: SIGN_IN, variables: { email: "x@example.com", password: "wrong-pass" } },
+                       as: :json, env: { "REMOTE_ADDR" => "10.0.0.#{i}" }
+    end
+
+    body = graphql(SIGN_IN, variables: { email: "x@example.com", password: "wrong-pass" })
+    assert_equal "RATE_LIMITED", body.dig("errors", 0, "extensions", "code")
+  end
+
+  test "sign-ups are rate limited per IP" do
+    10.times { |i| graphql(SIGN_UP, variables: { email: "new#{i}@example.com", password: "s3cret-pass", confirmation: "s3cret-pass" }) }
+
+    body = graphql(SIGN_UP, variables: { email: "one-more@example.com", password: "s3cret-pass", confirmation: "s3cret-pass" })
+    assert_equal "RATE_LIMITED", body.dig("errors", 0, "extensions", "code")
+  end
+
+  test "the whole endpoint is rate limited per IP" do
+    300.times { post "/graphql", params: { query: ME }, as: :json }
+    post "/graphql", params: { query: ME }, as: :json
+
+    assert_response :too_many_requests
+    assert_equal "RATE_LIMITED", response.parsed_body.dig("errors", 0, "extensions", "code")
+  end
+
+  test "the old cookie is rejected after signing out" do
+    sign_in_as users(:one)
+    old_cookie = cookies[:session_id]
+    graphql(SIGN_OUT)
+
+    cookies[:session_id] = old_cookie
+    assert_nil graphql(ME).dig("data", "me")
+  end
+
+  test "signing in again ends the previous session" do
+    sign_in_as users(:one)
+
+    assert_no_difference("Session.count") { sign_in_as users(:two) }
+    assert_equal users(:two).email_address, graphql(ME).dig("data", "me", "emailAddress")
+  end
+
+  test "sessions expire after their TTL" do
+    sign_in_as users(:one)
+
+    travel Session::TTL + 1.minute do
+      assert_nil graphql(ME).dig("data", "me")
+    end
+  end
+
+  test "the session cookie expires with the session" do
+    sign_in_as users(:one)
+
+    assert_match(/expires=/i, response.headers["Set-Cookie"])
   end
 
   test "rejects non-JSON requests (CSRF guard)" do

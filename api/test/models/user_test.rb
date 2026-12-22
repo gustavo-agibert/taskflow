@@ -34,6 +34,14 @@ class UserTest < ActiveSupport::TestCase
     assert_includes user.errors[:password], "is too short (minimum is 8 characters)"
   end
 
+  test "rejects passwords longer than bcrypt's 72 bytes, even under 72 characters" do
+    password = "é" * 40 # 40 characters, 80 bytes
+    user = build(password: password, password_confirmation: password)
+
+    assert_not user.valid?
+    assert_includes user.errors[:password], "is too long (maximum is 72 bytes)"
+  end
+
   test "requires the confirmation to match" do
     assert_not build(password_confirmation: "different-pass").valid?
   end

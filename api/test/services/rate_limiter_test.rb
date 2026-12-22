@@ -1,9 +1,6 @@
 require "test_helper"
 
 class RateLimiterTest < ActiveSupport::TestCase
-  setup { RateLimiter.store = ActiveSupport::Cache::MemoryStore.new }
-  teardown { RateLimiter.store = nil }
-
   test "allows hits up to the limit, then raises" do
     3.times { RateLimiter.hit!("k", limit: 3, period: 1.minute) }
 
@@ -22,5 +19,28 @@ class RateLimiterTest < ActiveSupport::TestCase
     travel 61.seconds do
       assert_nothing_raised { RateLimiter.hit!("k", limit: 3, period: 1.minute) }
     end
+  end
+
+  test "fails open, with a warning, when the cache is unavailable" do
+    original = Rails.cache
+    Rails.cache = ActiveSupport::Cache::NullStore.new # increment always returns nil
+
+    assert_output_logged(/cache unavailable/) do
+      assert_nothing_raised { 5.times { RateLimiter.hit!("k", limit: 1, period: 1.minute) } }
+    end
+  ensure
+    Rails.cache = original
+  end
+
+  private
+
+  def assert_output_logged(pattern)
+    io = StringIO.new
+    original = Rails.logger
+    Rails.logger = ActiveSupport::Logger.new(io)
+    yield
+    assert_match pattern, io.string
+  ensure
+    Rails.logger = original
   end
 end

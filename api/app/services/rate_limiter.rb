@@ -4,11 +4,16 @@
 class RateLimiter
   Exceeded = Class.new(StandardError)
 
-  class_attribute :store, default: nil
-
   def self.hit!(key, limit:, period:)
-    cache = store || Rails.cache
-    count = cache.increment("rate:#{key}", 1, expires_in: period)
-    raise Exceeded if count && count > limit
+    count = Rails.cache.increment("rate:#{key}", 1, expires_in: period)
+
+    # Fail open (an outage of the cache shouldn't lock every user out), but
+    # loudly, so a broken limiter doesn't go unnoticed.
+    if count.nil?
+      Rails.logger.warn("[RateLimiter] cache unavailable, not limiting #{key}")
+      return
+    end
+
+    raise Exceeded if count > limit
   end
 end

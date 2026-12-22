@@ -4,10 +4,12 @@ module Mutations
   # Every mutation:
   # - requires a signed-in user unless it opts out with `self.authenticated = false`
   # - returns `errors: [UserError!]!` for expected failures (errors as data)
-  class BaseMutation < GraphQL::Schema::RelayClassicMutation
+  #
+  # Plain GraphQL::Schema::Mutation (not RelayClassicMutation): clients pass
+  # arguments directly, e.g. `signIn(emailAddress: ..., password: ...)`.
+  class BaseMutation < GraphQL::Schema::Mutation
     argument_class Types::BaseArgument
     field_class Types::BaseField
-    input_object_class Types::BaseInputObject
     object_class Types::BaseObject
 
     class_attribute :authenticated, default: true
@@ -26,10 +28,12 @@ module Mutations
 
     def current_user = context[:current_user]
 
-    # ActiveModel errors -> [{ path: ["emailAddress"], message: "Email address is invalid" }]
+    # ActiveModel errors -> [{ path: ["emailAddress"], message: "Email address is invalid" }].
+    # Errors on :base are about the whole input, so they get no path.
     def errors_from(record)
       record.errors.map do |error|
-        { path: [ error.attribute.to_s.camelize(:lower) ], message: error.full_message }
+        path = error.attribute == :base ? nil : [ error.attribute.to_s.camelize(:lower) ]
+        { path: path, message: error.full_message }
       end
     end
 
@@ -38,5 +42,7 @@ module Mutations
     rescue RateLimiter::Exceeded
       raise GraphQL::ExecutionError.new("Too many attempts, try again later", extensions: { code: "RATE_LIMITED" })
     end
+
+    def remote_ip = context[:request].remote_ip
   end
 end

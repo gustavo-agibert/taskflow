@@ -24,6 +24,9 @@ module ActiveSupport
     end
 
     fixtures :all
+
+    # Rate-limit counters live in the cache; start every test from zero.
+    setup { Rails.cache.clear }
   end
 end
 
@@ -38,7 +41,7 @@ module GraphqlRequestHelper
   def sign_in_as(user, password: "password")
     body = graphql(<<~GQL, variables: { email: user.email_address, password: password })
       mutation($email: String!, $password: String!) {
-        signIn(input: { emailAddress: $email, password: $password }) { user { id } errors { message } }
+        signIn(emailAddress: $email, password: $password) { user { id } errors { message } }
       }
     GQL
     assert_empty body.dig("data", "signIn", "errors"), "sign in failed"

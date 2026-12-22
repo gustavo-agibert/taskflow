@@ -15,12 +15,14 @@ class GraphqlController < ApplicationController
 
   def execute
     session_cookie = SessionCookie.new(cookies: cookies, request: request)
+    # context[:current_user] is the single source of truth for "who is
+    # asking"; signIn/signOut update it for later fields in the same request.
     result = TaskflowSchema.execute(
       params[:query],
       variables: prepare_variables(params[:variables]),
       operation_name: params[:operationName],
       context: {
-        current_user: session_cookie.current_session&.user,
+        current_user: session_cookie.current_user,
         session_cookie: session_cookie,
         request: request
       }
