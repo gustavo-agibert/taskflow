@@ -38,6 +38,10 @@ module GraphqlRequestHelper
     response.parsed_body
   end
 
+  def gid(record)
+    TaskflowSchema.id_from_object(record, "Types::#{record.class.name}Type".constantize, {})
+  end
+
   def sign_in_as(user, password: "password")
     body = graphql(<<~GQL, variables: { email: user.email_address, password: password })
       mutation($email: String!, $password: String!) {
@@ -49,3 +53,14 @@ module GraphqlRequestHelper
 end
 
 ActiveSupport.on_load(:action_dispatch_integration_test) { include GraphqlRequestHelper }
+
+# Fail any request in an integration test that triggers an N+1 query.
+# Scoped per request: separate requests in one test are not an N+1.
+require "prosopite"
+Prosopite.raise = true
+module DetectNPlusOne
+  def process(...)
+    Prosopite.scan { super }
+  end
+end
+ActiveSupport.on_load(:action_dispatch_integration_test) { prepend DetectNPlusOne }

@@ -1,0 +1,120 @@
+require "test_helper"
+
+class TaskMutationsTest < ActionDispatch::IntegrationTest
+  PAYLOAD = "task { id title description priority dueOn completed completedAt position } errors { path message }"
+
+  setup { sign_in_as users(:one) }
+
+  def run_mutation(name, args, variables)
+    signature = args.map { |arg, type| "$#{arg}: #{type}" }.join(", ")
+    call = args.keys.map { |arg| "#{arg}: $#{arg}" }.join(", ")
+    graphql("mutation(#{signature}) { #{name}(#{call}) { #{PAYLOAD} } }", variables: variables).then do |body|
+      body["errors"] ? body : body.dig("data", name)
+    end
+  end
+
+  test "createTask creates a task for the current user" do
+    result = run_mutation("createTask", { title: "String!", priority: "TaskPriority", dueOn: "ISO8601Date" },
+                          { title: "Ship it", priority: "HIGH", dueOn: "2030-01-31" })
+
+    assert_empty result["errors"]
+    assert_equal({ "title" => "Ship it", "priority" => "HIGH", "dueOn" => "2030-01-31" }, result["task"].slice("title", "priority", "dueOn"))
+    assert_equal users(:one), Task.order(:id).last.user
+  end
+
+  test "createTask returns validation errors as data" do
+    result = run_mutation("createTask", { title: "String!" }, { title: "" })
+
+    assert_nil result["task"]
+    assert_equal [ { "path" => [ "title" ], "message" => "Title can't be blank" } ], result["errors"]
+  end
+
+  test "updateTask changes only the given fields and clears explicit nulls" do
+    task = tasks(:groceries)
+    result = run_mutation("updateTask", { id: "ID!", title: "String", dueOn: "ISO8601Date" },
+                          { id: gid(task), title: "Buy more groceries", dueOn: nil })
+
+    assert_equal "Buy more groceries", result.dig("task", "title")
+    assert_nil result.dig("task", "dueOn")
+    assert_equal "Milk, eggs and coffee", result.dig("task", "description")
+  end
+
+  test "completeTask is idempotent and reopenTask undoes it" do
+    id = gid(tasks(:groceries))
+    first = run_mutation("completeTask", { id: "ID!" }, { id: id }).dig("task", "completedAt")
+    second = run_mutation("completeTask", { id: "ID!" }, { id: id }).dig("task", "completedAt")
+
+    assert first
+    assert_equal first, second
+    assert_not run_mutation("reopenTask", { id: "ID!" }, { id: id }).dig("task", "completed")
+  end
+
+  test "deleteTask soft-deletes and restoreTask brings it back" do
+    id = gid(tasks(:groceries))
+
+    run_mutation("deleteTask", { id: "ID!" }, { id: id })
+    assert tasks(:groceries).reload.discarded?
+
+    assert_equal "Buy groceries", run_mutation("restoreTask", { id: "ID!" }, { id: id }).dig("task", "title")
+    assert_not tasks(:groceries).reload.discarded?
+  end
+
+  test "a deleted task can't be edited, and a live task can't be restored" do
+    deleted = run_mutation("completeTask", { id: "ID!" }, { id: gid(tasks(:recent_trash)) })
+    live = run_mutation("restoreTask", { id: "ID!" }, { id: gid(tasks(:groceries)) })
+
+    assert_equal "NOT_FOUND", deleted.dig("errors", 0, "extensions", "code")
+    assert_equal "NOT_FOUND", live.dig("errors", 0, "extensions", "code")
+  end
+
+  test "moveTask reorders the manual list" do
+    result = run_mutation("moveTask", { id: "ID!", afterId: "ID" }, { id: gid(tasks(:dentist)), afterId: nil })
+
+    assert_equal 0, result.dig("task", "position")
+    assert_equal tasks(:dentist), users(:one).tasks.kept.ordered_by(:manual).first
+  end
+
+  test "moveTask reports an invalid target as a user error" do
+    result = run_mutation("moveTask", { id: "ID!", afterId: "ID" }, { id: gid(tasks(:report)), afterId: gid(tasks(:report)) })
+
+    assert_equal [ "afterId" ], result.dig("errors", 0, "path")
+  end
+
+  test "updatePreferences saves the sort mode" do
+    body = graphql("mutation { updatePreferences(sortMode: DUE_DATE) { user { sortMode } errors { message } } }")
+
+    assert_equal "DUE_DATE", body.dig("data", "updatePreferences", "user", "sortMode")
+    assert users(:one).reload.sorted_by_due_date?
+  end
+
+  # IDOR: every mutation that takes a task ID must treat another user's task
+  # exactly like a task that doesn't exist.
+  test "no mutation can touch another user's task" do
+    id = gid(tasks(:foreign))
+
+    %w[completeTask reopenTask deleteTask restoreTask moveTask].each do |name|
+      result = run_mutation(name, { id: "ID!" }, { id: id })
+      assert_equal "NOT_FOUND", result.dig("errors", 0, "extensions", "code"), name
+    end
+    result = run_mutation("updateTask", { id: "ID!", title: "String" }, { id: id, title: "pwned" })
+    assert_equal "NOT_FOUND", result.dig("errors", 0, "extensions", "code")
+
+    assert_equal "Someone else's secret task", tasks(:foreign).reload.title
+    assert_not tasks(:foreign).completed?
+    assert_not tasks(:foreign).discarded?
+  end
+
+  test "an ID of the wrong type or garbage is not found" do
+    [ gid(users(:one)), "garbage" ].each do |id|
+      result = run_mutation("completeTask", { id: "ID!" }, { id: id })
+      assert_equal "NOT_FOUND", result.dig("errors", 0, "extensions", "code")
+    end
+  end
+
+  test "task mutations require a signed-in user" do
+    graphql("mutation { signOut { success } }")
+    result = run_mutation("createTask", { title: "String!" }, { title: "x" })
+
+    assert_equal "UNAUTHENTICATED", result.dig("errors", 0, "extensions", "code")
+  end
+end
