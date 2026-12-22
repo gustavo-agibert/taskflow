@@ -9,5 +9,5 @@ gem list -i foreman >/dev/null || gem install foreman --no-document
 (cd web && npm install)
 (cd e2e && npm install)
 docker compose up -d --wait
-(cd api && bin/rails db:prepare)
+(cd api && bin/rails db:prepare && RAILS_ENV=e2e bin/rails db:prepare)
 echo "Done. Run bin/dev and open http://localhost:5173"

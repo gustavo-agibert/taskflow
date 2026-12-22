@@ -2,6 +2,11 @@
 
 # Single entry point for every GraphQL operation.
 class GraphqlController < ApplicationController
+  # Malformed requests get a GraphQL-shaped 400 instead of an HTML 500.
+  rescue_from JSON::ParserError, ArgumentError do |error|
+    render json: { errors: [ { message: "Bad request: #{error.message}" } ] }, status: :bad_request
+  end
+
   def execute
     result = TaskflowSchema.execute(
       params[:query],

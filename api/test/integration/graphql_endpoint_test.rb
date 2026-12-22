@@ -28,9 +28,17 @@ class GraphqlEndpointTest < ActionDispatch::IntegrationTest
   end
 
   test "rejects variables of an unexpected shape" do
-    assert_raises(ArgumentError) do
-      post "/graphql", params: { query: "{ ping }", variables: %w[a b] }, as: :json
-    end
+    post "/graphql", params: { query: "{ ping }", variables: %w[a b] }, as: :json
+
+    assert_response :bad_request
+    assert_match(/Unexpected variables/, response.parsed_body.dig("errors", 0, "message"))
+  end
+
+  test "answers malformed variables JSON with a GraphQL error" do
+    post "/graphql", params: { query: "{ ping }", variables: "{not json" }
+
+    assert_response :bad_request
+    assert_match(/Bad request/, response.parsed_body.dig("errors", 0, "message"))
   end
 
   test "rejects queries that are too deep" do

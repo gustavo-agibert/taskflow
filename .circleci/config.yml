@@ -10,10 +10,15 @@ executors:
       - image: cimg/ruby:3.4-browsers
         environment:
           RAILS_ENV: test
-          DB_HOST: localhost
           DB_USER: postgres
           DB_PASSWORD: postgres
-          REDIS_URL: redis://localhost:6379/0
+          REDIS_CACHE_URL: redis://127.0.0.1:6379/0
+          REDIS_CABLE_URL: redis://127.0.0.1:6379/1
+          # 127.0.0.1 everywhere: on Node 17+ "localhost" may resolve to ::1
+          # while servers listen on IPv4, causing flaky connection errors.
+          DB_HOST: 127.0.0.1
+          API_URL: http://127.0.0.1:3000
+          CYPRESS_BASE_URL: http://127.0.0.1:5173
       - image: cimg/postgres:17.0
         environment:
           POSTGRES_USER: postgres
@@ -39,12 +44,9 @@ jobs:
     steps:
       - checkout
       - api-deps
-      - run: { name: Rubocop, command: cd api && bin/rubocop }
-      - run: { name: Brakeman, command: cd api && bin/brakeman -q --no-pager }
-      - run: { name: Bundler audit, command: cd api && bin/bundler-audit check --update }
-      - run: { name: Wait for Postgres, command: dockerize -wait tcp://localhost:5432 -timeout 1m }
-      - run: { name: Prepare DB, command: cd api && bin/rails db:prepare }
-      - run: { name: Minitest, command: cd api && bin/rails test }
+      - run: { name: Wait for Postgres, command: dockerize -wait tcp://127.0.0.1:5432 -timeout 1m }
+      # Same checks as running bin/ci locally (config/ci.rb is the single source).
+      - run: { name: bin/ci, command: cd api && bin/ci }
       - store_artifacts: { path: api/coverage }
 
   web:
@@ -62,16 +64,23 @@ jobs:
     executor: ruby-with-services
     steps:
       - checkout
+      # The -browsers image ships a Node version we don't control; pin to the
+      # same major as mise.toml (Vite 8 / jsdom need a recent Node).
       - node/install: { node-version: "24" }
       - api-deps
       - node/install-packages: { app-dir: web }
+      - restore_cache:
+          keys: [cypress-v1-{{ checksum "e2e/package-lock.json" }}]
       - node/install-packages: { app-dir: e2e }
-      - run: { name: Wait for Postgres, command: dockerize -wait tcp://localhost:5432 -timeout 1m }
-      - run: { name: Prepare DB, command: cd api && RAILS_ENV=test bin/rails db:prepare }
+      - save_cache:
+          key: cypress-v1-{{ checksum "e2e/package-lock.json" }}
+          paths: [~/.cache/Cypress]
+      - run: { name: Wait for Postgres, command: dockerize -wait tcp://127.0.0.1:5432 -timeout 1m }
+      - run: { name: Prepare DB, command: cd api && RAILS_ENV=e2e bin/rails db:prepare }
       - run:
           name: Start API
           background: true
-          command: cd api && RAILS_ENV=test bin/rails server -p 3000
+          command: cd api && RAILS_ENV=e2e bin/rails server -b 127.0.0.1 -p 3000
       - run:
           name: Start web
           background: true

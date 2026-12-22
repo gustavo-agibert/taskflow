@@ -22,11 +22,23 @@ test:
   <<: *default
   database: taskflow_test
 
+e2e:
+  <<: *default
+  database: taskflow_e2e
+
+# Production takes everything from the environment and inherits no local
+# credentials, so a missing DATABASE_URL fails at boot instead of silently
+# trying localhost with postgres/postgres.
+production_base: &production_base
+  adapter: postgresql
+  encoding: unicode
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+
 production:
   primary:
-    <<: *default
+    <<: *production_base
     url: <%= ENV["DATABASE_URL"] %>
   queue:
-    <<: *default
+    <<: *production_base
     url: <%= ENV["QUEUE_DATABASE_URL"] || ENV["DATABASE_URL"] %>
     migrations_paths: db/queue_migrate
