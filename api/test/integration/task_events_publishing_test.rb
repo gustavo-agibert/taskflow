@@ -36,6 +36,17 @@ class TaskEventsPublishingTest < ActionDispatch::IntegrationTest
     ], @events
   end
 
+  test "changeTaskStatus publishes by kind: completed or reopened across open/done, else updated" do
+    change = ->(status) { mutate("changeTaskStatus", %(id: "#{gid(tasks(:groceries))}", statusId: "#{gid(statuses(status))}")) }
+    change.(:one_doing)
+    change.(:one_done)
+    change.(:one_todo)
+    change.(:one_todo) # staying put is allowed: an update
+    mutate("changeTaskStatus", %(id: "#{gid(tasks(:dentist))}", statusId: "#{gid(statuses(:one_doing))}")) # not allowed
+
+    assert_equal %i[updated completed reopened updated], @events.map(&:first)
+  end
+
   test "events name the tab that caused them, from X-Client-Id" do
     query = "mutation { completeTask(id: \"#{gid(tasks(:groceries))}\") { errors { message } } }"
     post "/graphql", params: { query: query }, as: :json, headers: { "X-Client-Id" => "tab-1" }

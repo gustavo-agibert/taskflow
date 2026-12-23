@@ -42,6 +42,11 @@ class Task < ApplicationRecord
   ORDER_SQL = SORT_KEYS.transform_values { |keys| keys.map { "#{_1.sql} #{_1.direction.upcase}" }.join(", ").freeze }.freeze
 
   belongs_to :user
+  belongs_to :status
+
+  # Set by Statuses::Delete, which moves tasks out of a status being deleted
+  # wherever the user says, transitions or not.
+  attribute :skip_transition_check, :boolean, default: false
 
   enum :priority, { low: 0, medium: 1, high: 2 }, default: :medium, validate: true
 
@@ -50,6 +55,15 @@ class Task < ApplicationRecord
 
   normalizes :title, with: ->(title) { title.squish }
   normalizes :description, with: ->(description) { description.presence }
+
+  validate :status_belongs_to_user
+  validate :transition_allowed, on: :update, if: -> { status_id_changed? && !skip_transition_check }
+
+  # New tasks start in the user's default open status.
+  before_validation(on: :create) { self.status ||= user&.statuses&.find_by(kind: :open, default: true) }
+  # completed_at follows the status's kind: set on entering a done status,
+  # cleared on leaving one, kept while moving between done statuses.
+  before_save :sync_completed_at, if: :status_id_changed?
 
   # New tasks go to the top of the manual order. The owner row is locked
   # (as in Tasks::Move) so concurrent creates can't take the same slot.
@@ -71,6 +85,8 @@ class Task < ApplicationRecord
     end
   }
 
+  scope :in_status, ->(status) { status ? where(status: status) : all }
+
   scope :search, ->(term) {
     next all if term.blank?
 
@@ -84,15 +100,18 @@ class Task < ApplicationRecord
 
   def overdue? = !completed? && due_on.present? && due_on < Date.current
 
-  # Idempotent: completing twice keeps the original completion time.
-  def complete!
-    update!(completed_at: Time.current) unless completed?
-    self
-  end
+  # The checkbox: to the default done status, or back to the default open
+  # one. Idempotent (completing twice keeps the first completion time).
+  # false, with an error on :status, when that transition is not allowed.
+  def complete = completed? || move_to(user.default_status(:done))
+  def reopen = !completed? || move_to(user.default_status(:open))
 
-  def reopen!
-    update!(completed_at: nil) if completed?
-    self
+  def complete! = tap { complete or raise ActiveRecord::RecordInvalid, self }
+  def reopen! = tap { reopen or raise ActiveRecord::RecordInvalid, self }
+
+  def move_to(new_status)
+    self.status = new_status
+    save
   end
 
   # "Undo" for a delete. The old position may be stale if the list was
@@ -106,6 +125,25 @@ class Task < ApplicationRecord
   end
 
   private
+
+  def status_belongs_to_user
+    errors.add(:status, "is not found") if status && status.user_id != user_id
+  end
+
+  def transition_allowed
+    from = Status.find_by(id: status_id_was)
+    return if from.nil? || status.nil? || from.allows_transition_to?(status)
+
+    errors.add(:status, "can't change from #{from.name} to #{status.name}")
+  end
+
+  def sync_completed_at
+    if status.kind_done?
+      self.completed_at ||= Time.current
+    else
+      self.completed_at = nil
+    end
+  end
 
   def top_position = (user.tasks.kept.where.not(id: id).minimum(:position) || 1) - 1
 end

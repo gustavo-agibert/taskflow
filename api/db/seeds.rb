@@ -8,12 +8,13 @@ end
 
 if demo.tasks.none?
   today = Date.current
+  done = demo.default_status(:done)
   [
     { title: "Plan the week", priority: :high, due_on: today },
     { title: "Renew passport", description: "Photos, form and fee", priority: :high, due_on: today - 3 },
     { title: "Read the GraphQL subscriptions guide", priority: :medium, due_on: today + 2 },
     { title: "Call the plumber", priority: :medium },
-    { title: "Water the plants", priority: :low, due_on: today + 1, completed_at: 1.hour.ago },
-    { title: "Back up laptop", priority: :low, completed_at: 1.day.ago }
+    { title: "Water the plants", priority: :low, due_on: today + 1, status: done, completed_at: 1.hour.ago },
+    { title: "Back up laptop", priority: :low, status: done, completed_at: 1.day.ago }
   ].reverse_each { |attributes| demo.tasks.create!(attributes) }
 end

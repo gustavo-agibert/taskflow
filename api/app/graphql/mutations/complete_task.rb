@@ -1,14 +1,16 @@
 # frozen_string_literal: true
 
 module Mutations
-  # A dedicated mutation instead of `updateTask(completed: true)`: it is
-  # idempotent (completing twice keeps the first completion time) and gives
-  # completion its own place for future rules or events.
+  # The checkbox: moves the task to the user's default done status. A
+  # dedicated mutation instead of changeTaskStatus, so it is idempotent
+  # (completing twice keeps the first completion time) and the client needs
+  # no status id. Fails, as data, when that transition is not allowed.
   class CompleteTask < TaskMutation
     argument :id, ID, required: true
 
     def resolve(id:)
-      published(:completed, find_task!(id).complete!)
+      task = find_task!(id)
+      task.complete ? published(:completed, task) : { task: nil, errors: errors_from(task) }
     end
   end
 end

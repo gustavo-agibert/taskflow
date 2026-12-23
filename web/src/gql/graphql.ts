@@ -32,11 +32,12 @@ export type TaskPriority =
   | 'LOW'
   | 'MEDIUM';
 
-/** Which tasks to list. */
+/** Which tasks to list, by kind of status. Deprecated: filter by statusId instead. */
 export type TaskStatus =
   | 'ALL'
+  /** In a done status. */
   | 'COMPLETED'
-  /** Not completed yet. */
+  /** In an open status. */
   | 'PENDING';
 
 export type MeQueryVariables = Exact<{ [key: string]: never; }>;

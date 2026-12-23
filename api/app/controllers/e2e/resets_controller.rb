@@ -6,7 +6,7 @@
 # machine but this one, and e2e.rb refuses to boot on a deployed host.
 module E2e
   class ResetsController < ApplicationController
-    TABLES = %w[tasks sessions users].freeze
+    TABLES = %w[tasks status_transitions statuses sessions users].freeze
 
     def create
       return head(:not_found) unless Rails.env.e2e? && request.local?

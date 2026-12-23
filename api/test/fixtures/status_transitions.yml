@@ -1,0 +1,8 @@
+# Status::DEFAULT_TRANSITIONS, for both fixture users.
+<% %w[one two].each do |u| %>
+<% [%w[todo doing], %w[doing todo], %w[doing done], %w[todo done], %w[done todo]].each do |from, to| %>
+<%= u %>_<%= from %>_to_<%= to %>:
+  from_status: <%= u %>_<%= from %>
+  to_status: <%= u %>_<%= to %>
+<% end %>
+<% end %>

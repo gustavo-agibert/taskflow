@@ -24,7 +24,7 @@ class TaskTest < ActiveSupport::TestCase
     assert_operator task.position, :<, users(:one).tasks.where.not(id: task.id).minimum(:position)
   end
 
-  test "status is derived from completed_at" do
+  test "completed means being in a done status" do
     assert tasks(:dentist).completed?
     assert_not tasks(:groceries).completed?
   end
@@ -40,6 +40,54 @@ class TaskTest < ActiveSupport::TestCase
 
   test "reopen! clears completion" do
     assert_nil tasks(:dentist).reopen!.completed_at
+  end
+
+  test "a new task starts in the default open status" do
+    task = users(:one).tasks.create!(title: "Fresh")
+    assert_equal statuses(:one_todo), task.status
+    assert_nil task.completed_at
+  end
+
+  test "moves only along an allowed transition" do
+    task = tasks(:dentist) # Done, which may only go back to To do
+    assert_not task.move_to(statuses(:one_doing))
+    assert_equal [ "Status can't change from Done to In progress" ], task.errors.full_messages
+    assert_equal statuses(:one_done), task.reload.status
+
+    assert tasks(:groceries).move_to(statuses(:one_doing))
+  end
+
+  test "completed_at follows the kind of status" do
+    task = tasks(:groceries)
+    task.move_to(statuses(:one_doing))
+    assert_nil task.completed_at
+
+    users(:one).statuses.create!(name: "Archived", kind: :done, position: 3).tap do |archived|
+      StatusTransition.create!(from_status: statuses(:one_done), to_status: archived)
+      task.complete!
+      first = task.completed_at
+      travel 1.hour do
+        task.move_to(archived)
+        assert_equal first, task.completed_at, "kept between done statuses"
+      end
+    end
+  end
+
+  test "complete fails, as an error, when the move to done is not allowed" do
+    StatusTransition.where(from_status: statuses(:one_todo), to_status: statuses(:one_done)).delete_all
+    task = tasks(:groceries)
+
+    assert_not task.complete
+    assert_raises(ActiveRecord::RecordInvalid) { task.complete! }
+    assert_not task.reload.completed?
+  end
+
+  test "can't be in another user's status" do
+    task = tasks(:groceries)
+    task.status = statuses(:two_doing)
+    task.skip_transition_check = true
+    assert_not task.valid?
+    assert_includes task.errors[:status], "is not found"
   end
 
   test "overdue means pending and past due" do

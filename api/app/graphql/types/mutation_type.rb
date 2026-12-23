@@ -13,6 +13,13 @@ module Types
     field :delete_task, mutation: Mutations::DeleteTask
     field :restore_task, mutation: Mutations::RestoreTask
     field :move_task, mutation: Mutations::MoveTask
+    field :change_task_status, mutation: Mutations::ChangeTaskStatus
+
+    field :create_status, mutation: Mutations::CreateStatus
+    field :update_status, mutation: Mutations::UpdateStatus
+    field :reorder_statuses, mutation: Mutations::ReorderStatuses
+    field :delete_status, mutation: Mutations::DeleteStatus
+    field :set_status_transitions, mutation: Mutations::SetStatusTransitions
 
     field :update_preferences, mutation: Mutations::UpdatePreferences
   end

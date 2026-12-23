@@ -49,6 +49,27 @@ class TaskMutationsTest < ActionDispatch::IntegrationTest
     assert_not run_mutation("reopenTask", { id: "ID!" }, { id: id }).dig("task", "completed")
   end
 
+  test "changeTaskStatus moves along allowed transitions only" do
+    args = { id: "ID!", statusId: "ID!" }
+    result = run_mutation("changeTaskStatus", args, { id: gid(tasks(:groceries)), statusId: gid(statuses(:one_doing)) })
+    assert_empty result["errors"]
+    assert_equal statuses(:one_doing), tasks(:groceries).reload.status
+
+    result = run_mutation("changeTaskStatus", args, { id: gid(tasks(:dentist)), statusId: gid(statuses(:one_doing)) })
+    assert_equal [ { "path" => [ "status" ], "message" => "Status can't change from Done to In progress" } ], result["errors"]
+
+    result = run_mutation("changeTaskStatus", args, { id: gid(tasks(:groceries)), statusId: gid(statuses(:two_done)) })
+    assert_equal [ { "path" => [ "statusId" ], "message" => "Status not found" } ], result["errors"]
+  end
+
+  test "completeTask fails as data when the move to done is not allowed" do
+    StatusTransition.where(from_status: statuses(:one_todo), to_status: statuses(:one_done)).delete_all
+    result = run_mutation("completeTask", { id: "ID!" }, { id: gid(tasks(:groceries)) })
+
+    assert_nil result["task"]
+    assert_equal [ "status" ], result["errors"].first["path"]
+  end
+
   test "deleteTask soft-deletes and restoreTask brings it back" do
     id = gid(tasks(:groceries))
 
