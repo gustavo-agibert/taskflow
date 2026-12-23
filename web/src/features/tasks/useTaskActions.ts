@@ -5,12 +5,12 @@ import type { TaskFieldsFragment, TaskPriority } from '@/gql/graphql'
 import { friendlyErrorMessage } from '@/lib/errors'
 import { refetchIfIncomplete, updateTaskLists } from './cache'
 import { todayIso } from './dates'
+import { type Status, useStatuses } from './statuses'
 import {
-  CompleteTaskMutation,
+  ChangeTaskStatusMutation,
   CreateTaskMutation,
   DeleteTaskMutation,
   MoveTaskMutation,
-  ReopenTaskMutation,
   RestoreTaskMutation,
   TaskCountsQuery,
   UpdateTaskMutation,
@@ -38,8 +38,8 @@ const asTask = (task: Omit<TaskFieldsFragment, '__typename'>): TaskFieldsFragmen
 // the optimistic layer back on its own if the request fails, so a failure
 // only needs a message.
 export function useTaskActions() {
-  const [complete] = useMutation(CompleteTaskMutation, sync)
-  const [reopen] = useMutation(ReopenTaskMutation, sync)
+  const [change] = useMutation(ChangeTaskStatusMutation, sync)
+  const { defaultOpen } = useStatuses()
   const [remove] = useMutation(DeleteTaskMutation, sync)
   const [restore] = useMutation(RestoreTaskMutation, sync)
   const [create] = useMutation(CreateTaskMutation, sync)
@@ -53,35 +53,38 @@ export function useTaskActions() {
     [],
   )
 
-  const setCompleted = useCallback(
-    (task: Task, completed: boolean) => {
+  // Moves a task to another status: the checkbox (to the default done
+  // status and back), the status menu and the board all come here. The
+  // server refuses a move its transitions don't allow; the optimistic
+  // change is then rolled back and the reason shown.
+  const changeStatus = useCallback(
+    (task: Task, status: Status) => {
+      if (status.id === task.status.id) return Promise.resolve()
+      const completed = status.kind === 'DONE'
       const optimistic = asTask({
         ...task,
+        status: { __typename: 'Status', id: status.id },
         completed,
-        completedAt: completed ? new Date().toISOString() : null,
+        completedAt: completed ? (task.completedAt ?? new Date().toISOString()) : null,
         overdue: isOverdue(task.dueOn, completed),
       })
-      const options = {
-        variables: { id: task.id },
-        update: (cache: Parameters<typeof updateTaskLists>[0]) =>
-          updateTaskLists(cache, { kind: 'statusChanged', id: task.id, completed }),
-      }
-      const run = completed
-        ? complete({
-            ...options,
-            optimisticResponse: {
-              completeTask: { __typename: 'CompleteTaskPayload', task: optimistic, errors: [] },
-            },
-          })
-        : reopen({
-            ...options,
-            optimisticResponse: {
-              reopenTask: { __typename: 'ReopenTaskPayload', task: optimistic, errors: [] },
-            },
-          })
-      return run.catch(fail(completed ? 'complete the task' : 'reopen the task'))
+      return change({
+        variables: { id: task.id, statusId: status.id },
+        optimisticResponse: {
+          changeTaskStatus: { __typename: 'ChangeTaskStatusPayload', task: optimistic, errors: [] },
+        },
+        update: (cache, { data }) => {
+          if (data?.changeTaskStatus?.task)
+            updateTaskLists(cache, { kind: 'statusChanged', id: task.id, statusId: status.id })
+        },
+      })
+        .then(({ data }) => {
+          const message = data?.changeTaskStatus?.errors[0]?.message
+          if (message) toast.error(`Couldn't move the task. ${message}`)
+        })
+        .catch(fail('move the task'))
     },
-    [complete, reopen, fail],
+    [change, fail],
   )
 
   const restoreTask = useCallback(
@@ -98,7 +101,7 @@ export function useTaskActions() {
           updateTaskLists(cache, {
             kind: 'added',
             ref: { __ref: ref },
-            completed: restored.completed,
+            statusId: restored.status.id,
             topOf: ['MANUAL'], // restored tasks keep their creation date
           })
         },
@@ -156,6 +159,8 @@ export function useTaskActions() {
               dueOn: input.dueOn ?? null,
               completed: false,
               completedAt: null,
+              // Unknown only before the statuses load; the server decides anyway.
+              status: { __typename: 'Status', id: defaultOpen?.id ?? 'pending-status' },
               overdue: isOverdue(input.dueOn, false),
               position: Number.MIN_SAFE_INTEGER,
               createdAt: now,
@@ -170,14 +175,14 @@ export function useTaskActions() {
           updateTaskLists(cache, {
             kind: 'added',
             ref: { __ref: ref },
-            completed: false,
+            statusId: created.status.id,
             topOf: ['MANUAL', 'NEWEST'],
           })
         },
       })
       return data?.createTask
     },
-    [create],
+    [create, defaultOpen],
   )
 
   const updateTask = useCallback(
@@ -240,5 +245,5 @@ export function useTaskActions() {
     [move, fail],
   )
 
-  return { setCompleted, deleteTask, restoreTask, createTask, updateTask, moveTask }
+  return { changeStatus, deleteTask, restoreTask, createTask, updateTask, moveTask }
 }

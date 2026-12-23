@@ -3,12 +3,11 @@ import userEvent from '@testing-library/user-event'
 import type { MockLink } from '@apollo/client/testing'
 import { CLIENT_ID } from '@/lib/client-id'
 import { renderApp } from '@/test/render'
-import { signedIn, user } from '@/test/mocks'
+import { DOING, DONE, signedIn, TODO, user } from '@/test/mocks'
 import {
-  CompleteTaskMutation,
+  ChangeTaskStatusMutation,
   CreateTaskMutation,
   DeleteTaskMutation,
-  ReopenTaskMutation,
   RestoreTaskMutation,
   TaskCountsQuery,
   TaskEventsSubscription,
@@ -28,8 +27,12 @@ const task = (id: string, title: string, extra: Record<string, unknown> = {}) =>
   overdue: false,
   position: 1,
   createdAt: '2026-12-20T10:00:00Z',
+  status: { __typename: 'Status' as const, id: extra.completed ? DONE : TODO },
   ...extra,
 })
+
+// The old filters, as the default statuses they became.
+const STATUS_IDS: Record<string, string | null> = { ALL: null, PENDING: TODO, COMPLETED: DONE }
 
 type T = ReturnType<typeof task>
 
@@ -51,7 +54,13 @@ const listMock = (
 ): MockLink.MockedResponse => ({
   request: {
     query: TasksQuery,
-    variables: { status, search, sort: 'NEWEST', first: 25, ...(after ? { after } : {}) },
+    variables: {
+      statusId: Object.hasOwn(STATUS_IDS, status) ? STATUS_IDS[status] : status,
+      search,
+      sort: 'NEWEST',
+      first: 25,
+      ...(after ? { after } : {}),
+    },
   },
   result: {
     data: {
@@ -64,6 +73,7 @@ const listMock = (
   },
 })
 
+// pending tasks are in To do, the rest in Done.
 const countsMock = (
   total: number,
   pending: number,
@@ -71,7 +81,13 @@ const countsMock = (
 ): MockLink.MockedResponse => ({
   request: { query: TaskCountsQuery, variables: { search } },
   result: {
-    data: { taskCounts: { __typename: 'TaskCounts', total, pending, completed: total - pending } },
+    data: {
+      statusCounts: [
+        [TODO, pending],
+        [DOING, 0],
+        [DONE, total - pending],
+      ].map(([statusId, count]) => ({ __typename: 'StatusCount', statusId, count })),
+    },
   },
   maxUsageCount: Number.POSITIVE_INFINITY,
 })
@@ -96,18 +112,18 @@ describe('task list', () => {
     expect(await screen.findByText('Buy milk')).toBeInTheDocument()
     expect(screen.getByText('High')).toBeInTheDocument()
     expect(screen.getByText(/^Overdue since/)).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Mark "Write report" as pending' })).toBeChecked()
-    expect(await screen.findByRole('link', { name: /Pending\s*1/ })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Move "Write report" to To do' })).toBeChecked()
+    expect(await screen.findByRole('link', { name: /To do\s*1/ })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /All\s*2/ })).toHaveAttribute('aria-current', 'page')
   })
 
   it('shows an empty state per filter', async () => {
-    renderApp('/tasks?status=completed', [
+    renderApp(`/tasks?status=${DONE}`, [
       signedIn,
       countsMock(0, 0),
       listMock([], { status: 'COMPLETED' }),
     ])
-    expect(await screen.findByText('Nothing completed yet')).toBeInTheDocument()
+    expect(await screen.findByText('Nothing in Done')).toBeInTheDocument()
   })
 
   it('shows an error with a retry', async () => {
@@ -168,7 +184,7 @@ describe('manual order', () => {
         ...listMock([task('1', 'Buy milk')]),
         request: {
           ...listMock([]).request,
-          variables: { status: 'ALL', search: null, sort: 'MANUAL', first: 25 },
+          variables: { statusId: null, search: null, sort: 'MANUAL', first: 25 },
         },
       },
     ])
@@ -319,22 +335,20 @@ describe('list URL state', () => {
 
 describe('task actions', () => {
   it('rolls back an optimistic change that fails', async () => {
-    renderApp('/tasks?status=pending', [
+    renderApp(`/tasks?status=${TODO}`, [
       signedIn,
       countsMock(1, 1),
       listMock([task('1', 'Buy milk')], { status: 'PENDING' }),
       {
-        request: { query: CompleteTaskMutation, variables: { id: '1' } },
+        request: { query: ChangeTaskStatusMutation, variables: { id: '1', statusId: DONE } },
         error: new Error('Failed to fetch'),
       },
     ])
 
-    await userEvent.click(
-      await screen.findByRole('checkbox', { name: 'Mark "Buy milk" as completed' }),
-    )
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Move "Buy milk" to Done' }))
 
-    expect(await screen.findByText(/Couldn't complete the task/)).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Mark "Buy milk" as completed' })).not.toBeChecked()
+    expect(await screen.findByText(/Couldn't move the task/)).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Move "Buy milk" to Done' })).not.toBeChecked()
   })
 
   it('says so when the next page fails to load', async () => {
@@ -463,23 +477,21 @@ describe('task actions', () => {
   })
 
   it('completes a task, which leaves the pending list', async () => {
-    renderApp('/tasks?status=pending', [
+    renderApp(`/tasks?status=${TODO}`, [
       signedIn,
       countsMock(2, 2),
       listMock([task('1', 'Buy milk'), task('2', 'Walk dog')], { status: 'PENDING' }),
       {
-        request: { query: CompleteTaskMutation, variables: { id: '1' } },
+        request: { query: ChangeTaskStatusMutation, variables: { id: '1', statusId: DONE } },
         result: payload(
-          'CompleteTaskPayload',
-          'completeTask',
+          'ChangeTaskStatusPayload',
+          'changeTaskStatus',
           task('1', 'Buy milk', { completed: true }),
         ),
       },
     ])
 
-    await userEvent.click(
-      await screen.findByRole('checkbox', { name: 'Mark "Buy milk" as completed' }),
-    )
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Move "Buy milk" to Done' }))
 
     await waitFor(() => expect(screen.queryByText('Buy milk')).not.toBeInTheDocument())
     expect(within(screen.getByRole('main')).getByText('Walk dog')).toBeInTheDocument()
@@ -509,7 +521,7 @@ describe('task actions', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
     expect(
-      await screen.findByRole('checkbox', { name: 'Mark "Buy milk" as completed' }),
+      await screen.findByRole('checkbox', { name: 'Move "Buy milk" to Done' }),
     ).toBeInTheDocument()
   })
 
@@ -550,22 +562,22 @@ describe('task actions', () => {
       countsMock(2, 2),
       listMock([task('1', 'Buy milk'), task('2', 'Walk dog')]),
       {
-        request: { query: CompleteTaskMutation, variables: { id: '1' } },
+        request: { query: ChangeTaskStatusMutation, variables: { id: '1', statusId: DONE } },
         result: payload(
-          'CompleteTaskPayload',
-          'completeTask',
+          'ChangeTaskStatusPayload',
+          'changeTaskStatus',
           task('1', 'Buy milk', { completed: true }),
         ),
       },
       {
-        request: { query: ReopenTaskMutation, variables: { id: '1' } },
-        result: payload('ReopenTaskPayload', 'reopenTask', task('1', 'Buy milk')),
+        request: { query: ChangeTaskStatusMutation, variables: { id: '1', statusId: TODO } },
+        result: payload('ChangeTaskStatusPayload', 'changeTaskStatus', task('1', 'Buy milk')),
       },
       {
-        request: { query: CompleteTaskMutation, variables: { id: '2' } },
+        request: { query: ChangeTaskStatusMutation, variables: { id: '2', statusId: DONE } },
         result: payload(
-          'CompleteTaskPayload',
-          'completeTask',
+          'ChangeTaskStatusPayload',
+          'changeTaskStatus',
           task('2', 'Walk dog', { completed: true }),
         ),
       },
@@ -574,21 +586,21 @@ describe('task actions', () => {
 
     // A mistaken tick, undone at once, as a double-click on the same box.
     fireEvent.click(
-      await screen.findByRole('checkbox', { name: 'Mark "Buy milk" as completed' }),
+      await screen.findByRole('checkbox', { name: 'Move "Buy milk" to Done' }),
       at(40),
     )
     fireEvent.click(
-      await screen.findByRole('checkbox', { name: 'Mark "Buy milk" as pending' }),
+      await screen.findByRole('checkbox', { name: 'Move "Buy milk" to To do' }),
       at(40, 2),
     )
     expect(
-      await screen.findByRole('checkbox', { name: 'Mark "Buy milk" as completed' }),
+      await screen.findByRole('checkbox', { name: 'Move "Buy milk" to Done' }),
     ).toBeInTheDocument()
 
     // Straight on to the next task, somewhere else on screen.
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Mark "Walk dog" as completed' }), at(110))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Move "Walk dog" to Done' }), at(110))
     expect(
-      await screen.findByRole('checkbox', { name: 'Mark "Walk dog" as pending' }),
+      await screen.findByRole('checkbox', { name: 'Move "Walk dog" to To do' }),
     ).toBeInTheDocument()
   })
 
@@ -637,9 +649,7 @@ describe('task actions', () => {
 
     expect(await screen.findAllByRole('form', { name: /^Edit/ })).toHaveLength(1)
     expect(screen.getByRole('form', { name: 'Edit "Walk dog"' })).toBeInTheDocument()
-    expect(
-      screen.getByRole('checkbox', { name: 'Mark "Buy milk" as completed' }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Move "Buy milk" to Done' })).toBeInTheDocument()
 
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('form', { name: /^Edit/ })).not.toBeInTheDocument()
@@ -688,7 +698,11 @@ describe('task actions', () => {
 describe('keyboard shortcuts', () => {
   const page = () => [signedIn, countsMock(1, 1), listMock([task('1', 'Buy milk')])]
   // In <main>: toasts left by earlier tests may mention the same title.
-  const loaded = async () => within(await screen.findByRole('main')).findByText('Buy milk')
+  // The list, and the status tabs that the number keys switch between.
+  const loaded = async () => {
+    await within(await screen.findByRole('main')).findByText('Buy milk')
+    await screen.findByRole('link', { name: /Done/ })
+  }
 
   it('focuses the new-task field with n and the search with /', async () => {
     renderApp('/tasks', page())
@@ -703,18 +717,23 @@ describe('keyboard shortcuts', () => {
     expect(screen.getByRole('searchbox', { name: 'Search tasks' })).toHaveFocus()
   })
 
-  it('switches the filter with 1, 2 and 3', async () => {
+  it('switches to All with 1 and to each status, in order, with 2 to 9', async () => {
     const { router } = renderApp('/tasks', [
       ...page(),
-      listMock([], { status: 'PENDING' }),
-      listMock([], { status: 'COMPLETED' }),
+      listMock([], { status: TODO }),
+      listMock([], { status: DOING }),
+      listMock([], { status: DONE }),
     ])
     await loaded()
 
     await userEvent.keyboard('2')
-    expect(router.state.location.search).toBe('?status=pending')
+    expect(router.state.location.search).toBe(`?status=${TODO}`)
     await userEvent.keyboard('3')
-    expect(router.state.location.search).toBe('?status=completed')
+    expect(router.state.location.search).toBe(`?status=${DOING}`)
+    await userEvent.keyboard('4')
+    expect(router.state.location.search).toBe(`?status=${DONE}`)
+    await userEvent.keyboard('5') // only three statuses: nothing
+    expect(router.state.location.search).toBe(`?status=${DONE}`)
     await userEvent.keyboard('1')
     expect(router.state.location.search).toBe('')
   })
@@ -757,10 +776,10 @@ describe('keyboard shortcuts', () => {
   it('still works with a task checkbox focused', async () => {
     const { router } = renderApp('/tasks', [...page(), listMock([], { status: 'PENDING' })])
     await loaded()
-    screen.getByRole('checkbox', { name: 'Mark "Buy milk" as completed' }).focus()
+    screen.getByRole('checkbox', { name: 'Move "Buy milk" to Done' }).focus()
 
     await userEvent.keyboard('2')
-    expect(router.state.location.search).toBe('?status=pending')
+    expect(router.state.location.search).toBe(`?status=${TODO}`)
   })
 
   it('can be turned off from the shortcuts dialog, and stays off', async () => {

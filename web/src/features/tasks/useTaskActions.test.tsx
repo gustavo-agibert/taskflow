@@ -17,12 +17,13 @@ const task = (id: string): Task => ({
   dueOn: null,
   completed: false,
   completedAt: null,
+  status: { __typename: 'Status', id: 'todo' },
   overdue: false,
   position: Number(id),
   createdAt: '2026-12-20T10:00:00Z',
 })
 
-const variables = { status: 'ALL', search: null, sort: 'MANUAL', first: 25 } as const
+const variables = { statusId: null, search: null, sort: 'MANUAL', first: 25 } as const
 
 function setup(mocks: MockLink.MockedResponse[]) {
   const cache = createCache()

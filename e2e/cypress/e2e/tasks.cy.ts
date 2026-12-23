@@ -32,18 +32,18 @@ describe("tasks", () => {
     cy.findByText("The barista one");
 
     cy.findByRole("checkbox", {
-      name: 'Mark "Buy oat milk" as completed',
+      name: 'Move "Buy oat milk" to Done',
     }).click();
     cy.findByRole("checkbox", {
-      name: 'Mark "Buy oat milk" as pending',
+      name: 'Move "Buy oat milk" to To do',
     }).should("have.attr", "aria-checked", "true");
-    cy.get("[data-test=count-completed]").should("have.text", "1");
+    cy.get("[data-test=count-Done]").should("have.text", "1");
 
-    cy.findByRole("link", { name: /Pending/ }).click();
-    cy.location("search").should("eq", "?status=pending");
+    cy.findByRole("link", { name: /To do/ }).click();
+    cy.location("search").should("match", /^\?status=/);
     titles().should("have.length", 1).and("have.text", "Write report");
 
-    cy.findByRole("link", { name: /Completed/ }).click();
+    cy.findByRole("link", { name: /Done/ }).click();
     titles().should("have.length", 1).and("have.text", "Buy oat milk");
 
     cy.findByRole("link", { name: /All/ }).click();

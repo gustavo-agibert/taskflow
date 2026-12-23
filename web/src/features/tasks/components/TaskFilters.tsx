@@ -2,44 +2,62 @@ import { useQuery } from '@apollo/client/react'
 import { Link } from 'react-router'
 import { cn } from '@/lib/utils'
 import { TaskCountsQuery } from '../operations'
-import type { StatusParam } from '../useListParams'
+import type { StatusBook } from '../statuses'
+import { StatusDot } from './StatusDot'
 
-const FILTERS: { value: StatusParam; label: string; count: 'total' | 'pending' | 'completed' }[] = [
-  { value: 'all', label: 'All', count: 'total' },
-  { value: 'pending', label: 'Pending', count: 'pending' },
-  { value: 'completed', label: 'Completed', count: 'completed' },
-]
-
-// Links, not buttons: each filter is a URL. aria-current marks the active one.
-export function TaskFilters({ current, search }: { current: StatusParam; search: string }) {
+// One tab per status in the user's order, plus All. Links, not buttons:
+// each filter is a URL. aria-current marks the active one. Scrolls
+// sideways when there are more statuses than fit.
+export function TaskFilters({
+  current,
+  search,
+  book,
+}: {
+  current: string | null
+  search: string
+  book: StatusBook
+}) {
   const { data } = useQuery(TaskCountsQuery, { variables: { search: search || null } })
-  const counts = data?.taskCounts
+  const counts = data && new Map(data.statusCounts.map((c) => [c.statusId, c.count]))
+  const total = counts && [...counts.values()].reduce((sum, n) => sum + n, 0)
+
+  const tabs = [
+    { id: null, label: 'All', count: total, status: undefined },
+    ...book.statuses.map((status) => ({
+      id: status.id,
+      label: status.name,
+      count: counts?.get(status.id) ?? (counts ? 0 : undefined),
+      status,
+    })),
+  ]
 
   return (
-    <nav aria-label="Filter tasks">
+    <nav aria-label="Filter tasks" className="max-w-full min-w-0 overflow-x-auto">
       <ul className="bg-muted inline-flex rounded-lg p-1">
-        {FILTERS.map(({ value, label, count }) => {
+        {tabs.map(({ id, label, count, status }) => {
           const params = new URLSearchParams()
-          if (value !== 'all') params.set('status', value)
+          if (id) params.set('status', id)
           if (search) params.set('q', search)
-          const active = value === current
+          const active = id === current
           return (
-            <li key={value}>
+            <li key={id ?? 'all'}>
               <Link
                 to={{ search: params.toString() }}
                 aria-current={active ? 'page' : undefined}
+                data-test={`filter-${status ? status.name : 'all'}`}
                 className={cn(
-                  'inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                  'inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
                   active ? 'bg-background shadow-sm' : 'text-foreground/80 hover:text-foreground', // muted-foreground on bg-muted fails AA contrast
                 )}
               >
+                {status && <StatusDot status={status} />}
                 {label}
-                {counts && (
+                {count !== undefined && (
                   <span
                     className="text-muted-foreground text-xs tabular-nums"
-                    data-test={`count-${value}`}
+                    data-test={`count-${status ? status.name : 'all'}`}
                   >
-                    {counts[count]}
+                    {count}
                   </span>
                 )}
               </Link>

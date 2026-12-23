@@ -20,10 +20,10 @@ describe("mobile", () => {
     cy.findByRole("textbox", { name: "New task title" }).type(
       "A rather long task title that has to wrap on a narrow phone screen{enter}",
     );
-    cy.findByRole("checkbox", { name: /^Mark "A rather long/ }).click();
-    cy.get("[data-test=count-completed]").should("have.text", "1");
-    cy.findByRole("link", { name: /Completed/ }).click();
-    cy.location("search").should("eq", "?status=completed");
+    cy.findByRole("checkbox", { name: /^Move "A rather long/ }).click();
+    cy.get("[data-test=count-Done]").should("have.text", "1");
+    cy.findByRole("link", { name: /Done/ }).click();
+    cy.location("search").should("match", /^\?status=/);
     noSidewaysScroll();
   });
 });

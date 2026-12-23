@@ -1,0 +1,71 @@
+import { ChevronDownIcon } from 'lucide-react'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuGroup,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import type { Status, StatusBook } from '../statuses'
+import type { Task } from '../useTaskActions'
+import { StatusDot } from './StatusDot'
+
+// The task's status as a badge; clicking it offers only the statuses the
+// transitions allow from here, in the user's order.
+export function StatusMenu({
+  task,
+  status,
+  book,
+  disabled,
+  onMove,
+}: {
+  task: Task
+  status: Status
+  book: StatusBook
+  disabled?: boolean
+  onMove: (status: Status) => void
+}) {
+  const next = book.statuses.filter((s) => status.nextStatuses.some((n) => n.id === s.id))
+  const badge = (
+    <>
+      <StatusDot status={status} />
+      {status.name}
+    </>
+  )
+  const className =
+    'inline-flex h-5 items-center gap-1.5 rounded-md border px-2 text-xs font-medium'
+
+  if (next.length === 0) {
+    return (
+      <span className={className} data-test="task-status">
+        {badge}
+      </span>
+    )
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        disabled={disabled}
+        aria-label={`Status of "${task.title}": ${status.name}. Change status`}
+        data-test="task-status"
+        className={`${className} hover:bg-muted focus-visible:ring-ring/50 outline-none focus-visible:ring-2`}
+      >
+        {badge}
+        <ChevronDownIcon aria-hidden className="size-3" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-auto">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Move to</DropdownMenuLabel>
+          {next.map((target) => (
+            <DropdownMenuItem key={target.id} onClick={() => onMove(target)}>
+              <StatusDot status={target} />
+              {target.name}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

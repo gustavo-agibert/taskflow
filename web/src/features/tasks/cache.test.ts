@@ -3,8 +3,8 @@ import { createCache } from '@/lib/apollo'
 import { updateTaskLists } from './cache'
 
 const LIST = gql`
-  query List($status: TaskStatus!, $search: String, $sort: SortMode) {
-    tasks(status: $status, search: $search, sort: $sort) {
+  query List($statusId: ID, $search: String, $sort: SortMode) {
+    tasks(statusId: $statusId, search: $search, sort: $sort) {
       edges {
         cursor
         node {
@@ -22,7 +22,10 @@ const LIST = gql`
 
 const task = (id: string, completed = false) => ({ __typename: 'Task', id, completed })
 
-function seed(variables: { status: string; search?: string | null; sort: string }, ids: string[]) {
+function seed(
+  variables: { statusId: string | null; search?: string | null; sort: string },
+  ids: string[],
+) {
   const cache = createCache()
   write(cache, variables, ids)
   return cache
@@ -53,36 +56,36 @@ const ids = (cache: ReturnType<typeof createCache>, variables: object) =>
     ?.tasks.edges.map((e) => e.node.id) ?? null
 
 describe('updateTaskLists', () => {
-  const pendingManual = { status: 'PENDING', search: null, sort: 'MANUAL' }
-  const allManual = { status: 'ALL', search: null, sort: 'MANUAL' }
+  const todoManual = { statusId: 'todo', search: null, sort: 'MANUAL' }
+  const allManual = { statusId: null, search: null, sort: 'MANUAL' }
 
   it('removes a deleted task from every list', () => {
-    const cache = seed(pendingManual, ['1', '2'])
+    const cache = seed(todoManual, ['1', '2'])
     write(cache, allManual, ['1', '2'])
 
     updateTaskLists(cache, { kind: 'removed', id: '1' })
 
-    expect(ids(cache, pendingManual)).toEqual(['2'])
+    expect(ids(cache, todoManual)).toEqual(['2'])
     expect(ids(cache, allManual)).toEqual(['2'])
   })
 
-  it('drops a completed task from PENDING, keeps it in ALL, and refetches COMPLETED', () => {
-    const completedManual = { status: 'COMPLETED', search: null, sort: 'MANUAL' }
-    const cache = seed(pendingManual, ['1', '2'])
+  it('moves a task out of its old status list, keeps it in All, and refetches the new one', () => {
+    const completedManual = { statusId: 'done', search: null, sort: 'MANUAL' }
+    const cache = seed(todoManual, ['1', '2'])
     write(cache, allManual, ['1', '2'])
     write(cache, completedManual, [])
 
-    updateTaskLists(cache, { kind: 'statusChanged', id: '1', completed: true })
+    updateTaskLists(cache, { kind: 'statusChanged', id: '1', statusId: 'done' })
 
-    expect(ids(cache, pendingManual)).toEqual(['2'])
+    expect(ids(cache, todoManual)).toEqual(['2'])
     expect(ids(cache, allManual)).toEqual(['1', '2'])
     expect(ids(cache, completedManual)).toBeNull() // dropped: refetched when shown
   })
 
   it('puts a new task at the top where the API does, and refetches other lists', () => {
-    const dueDate = { status: 'ALL', search: null, sort: 'DUE_DATE' }
-    const searched = { status: 'ALL', search: 'milk', sort: 'MANUAL' }
-    const completed = { status: 'COMPLETED', search: null, sort: 'MANUAL' }
+    const dueDate = { statusId: null, search: null, sort: 'DUE_DATE' }
+    const searched = { statusId: null, search: 'milk', sort: 'MANUAL' }
+    const completed = { statusId: 'done', search: null, sort: 'MANUAL' }
     const cache = seed(allManual, ['1'])
     write(cache, dueDate, ['1'])
     write(cache, searched, ['1'])
@@ -97,16 +100,16 @@ describe('updateTaskLists', () => {
       data: task('3'),
     })!
 
-    updateTaskLists(cache, { kind: 'added', ref, completed: false, topOf: ['MANUAL', 'NEWEST'] })
+    updateTaskLists(cache, { kind: 'added', ref, statusId: 'todo', topOf: ['MANUAL', 'NEWEST'] })
 
     expect(ids(cache, allManual)).toEqual(['3', '1'])
     expect(ids(cache, dueDate)).toBeNull()
     expect(ids(cache, searched)).toBeNull()
-    expect(ids(cache, completed)).toEqual(['9']) // a pending task never joins COMPLETED
+    expect(ids(cache, completed)).toEqual(['9']) // a task in To do never joins Done's list
   })
 
   it('refetches sorted or searched lists after an edit, and leaves manual lists alone', () => {
-    const priority = { status: 'ALL', search: null, sort: 'PRIORITY' }
+    const priority = { statusId: null, search: null, sort: 'PRIORITY' }
     const cache = seed(allManual, ['1'])
     write(cache, priority, ['1'])
 
@@ -117,7 +120,7 @@ describe('updateTaskLists', () => {
   })
 
   it('refetches searched lists on create (the server decides what matches)', () => {
-    const searched = { status: 'ALL', search: 'milk', sort: 'NEWEST' }
+    const searched = { statusId: null, search: 'milk', sort: 'NEWEST' }
     const cache = seed(searched, ['1'])
     const ref = cache.writeFragment({
       fragment: gql`
@@ -129,7 +132,7 @@ describe('updateTaskLists', () => {
       data: task('2'),
     })!
 
-    updateTaskLists(cache, { kind: 'added', ref, completed: false, topOf: ['MANUAL', 'NEWEST'] })
+    updateTaskLists(cache, { kind: 'added', ref, statusId: 'todo', topOf: ['MANUAL', 'NEWEST'] })
 
     expect(ids(cache, searched)).toBeNull()
   })
@@ -145,7 +148,7 @@ describe('updateTaskLists', () => {
       `,
       data: task('2'),
     })!
-    const change = { kind: 'added', ref, completed: false, topOf: ['MANUAL'] } as const
+    const change = { kind: 'added', ref, statusId: 'todo', topOf: ['MANUAL'] } as const
 
     updateTaskLists(cache, change)
     updateTaskLists(cache, change)
@@ -154,8 +157,8 @@ describe('updateTaskLists', () => {
   })
 
   it('reorders manual lists, ignores other sorts, and refetches lists missing the anchor', () => {
-    const newest = { status: 'ALL', search: null, sort: 'NEWEST' }
-    const pending = { status: 'PENDING', search: null, sort: 'MANUAL' }
+    const newest = { statusId: null, search: null, sort: 'NEWEST' }
+    const pending = { statusId: 'todo', search: null, sort: 'MANUAL' }
     const cache = seed(allManual, ['1', '2', '3'])
     write(cache, newest, ['3', '2', '1'])
     write(cache, pending, ['1', '3']) // 2 is completed, so not here

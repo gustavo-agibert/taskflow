@@ -1,10 +1,11 @@
-import { KeyboardIcon } from 'lucide-react'
-import { useCallback, useState } from 'react'
+import { KeyboardIcon, Settings2Icon } from 'lucide-react'
+import { useCallback, useMemo, useState } from 'react'
 import { ThemeMenu } from '@/components/ThemeMenu'
 import { Button } from '@/components/ui/button'
 import { useSession, useSignOut } from '@/features/auth/useSession'
 import { LiveIndicator } from './components/LiveIndicator'
 import { LiveSync } from './components/LiveSync'
+import { ManageStatusesDialog } from './components/ManageStatusesDialog'
 import { NewTaskForm } from './components/NewTaskForm'
 import { SearchBox } from './components/SearchBox'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
@@ -12,14 +13,21 @@ import { SortSelect } from './components/SortSelect'
 import { TaskFilters } from './components/TaskFilters'
 import { TaskList } from './components/TaskList'
 import { useListParams } from './useListParams'
+import { useStatuses } from './statuses'
 import { useShortcuts } from './useShortcuts'
 
 export function TasksPage() {
   const { user } = useSession()
   const [signOut, { loading }] = useSignOut()
-  const { statusParam, status, search, setSearch } = useListParams()
+  const { statusId: requested, search, setSearch } = useListParams()
+  const book = useStatuses()
+  // An id that isn't one of the user's statuses (an old link, a status
+  // deleted elsewhere) shows everything, once the statuses are known.
+  const current = requested && book.loaded && !book.byId.has(requested) ? null : requested
   const [helpOpen, setHelpOpen] = useState(false)
-  useShortcuts({ onHelp: useCallback(() => setHelpOpen(true), []) })
+  const [statusesOpen, setStatusesOpen] = useState(false)
+  const filters = useMemo(() => [null, ...book.statuses.map((s) => s.id)], [book.statuses])
+  useShortcuts({ onHelp: useCallback(() => setHelpOpen(true), []), filters })
 
   if (!user) return null // RequireAuth guarantees a user; this narrows the type
 
@@ -27,6 +35,7 @@ export function TasksPage() {
     <div className="min-h-svh">
       <LiveSync />
       <ShortcutsDialog open={helpOpen} onOpenChange={setHelpOpen} />
+      <ManageStatusesDialog open={statusesOpen} onOpenChange={setStatusesOpen} book={book} />
       <header className="border-b">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
           <span className="font-semibold tracking-tight">TaskFlow</span>
@@ -55,16 +64,34 @@ export function TasksPage() {
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
         <h1 className="text-2xl font-semibold tracking-tight">Tasks</h1>
         <NewTaskForm />
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <TaskFilters current={statusParam} search={search} />
-          <div className="flex items-center gap-3">
+        {/* Tabs get a row of their own: there is one per status. */}
+        <div className="flex flex-col gap-3">
+          <div className="flex min-w-0 items-center gap-1">
+            <TaskFilters current={current} search={search} book={book} />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Manage statuses"
+              onClick={() => setStatusesOpen(true)}
+            >
+              <Settings2Icon aria-hidden />
+            </Button>
+          </div>
+          <div className="flex items-center gap-3 sm:justify-end">
             <SearchBox value={search} onChange={setSearch} />
             <SortSelect userId={user.id} value={user.sortMode} />
           </div>
         </div>
         {/* The sort comes from the saved preference, but is passed explicitly
             so each sort has its own cached list (see createCache). */}
-        <TaskList status={status} search={search} sort={user.sortMode} />
+        {(!requested || book.loaded) && (
+          <TaskList
+            statusId={current}
+            statusName={current ? book.byId.get(current)?.name : undefined}
+            search={search}
+            sort={user.sortMode}
+          />
+        )}
       </main>
     </div>
   )

@@ -2,14 +2,11 @@ import { useEffect } from 'react'
 import { useSearchParams } from 'react-router'
 import { storedSetting } from '@/lib/stored-setting'
 
-const FILTER_KEYS: Record<string, string | null> = { '1': null, '2': 'pending', '3': 'completed' }
-
 export const SHORTCUTS = [
   { keys: ['n'], label: 'New task' },
   { keys: ['/'], label: 'Search' },
   { keys: ['1'], label: 'Show all' },
-  { keys: ['2'], label: 'Show pending' },
-  { keys: ['3'], label: 'Show completed' },
+  { keys: ['2', '–', '9'], label: 'Show the 1st to 8th status' },
   { keys: ['?'], label: 'Show these shortcuts' },
   { keys: ['Esc'], label: 'Cancel editing, close dialogs' },
 ] as const
@@ -48,7 +45,14 @@ function focus(id: string) {
 }
 
 // Single-key shortcuts for the task page, GitHub/Gmail style.
-export function useShortcuts({ onHelp }: { onHelp: () => void }) {
+// filters: what 1–9 switch to, in order (null = all).
+export function useShortcuts({
+  onHelp,
+  filters,
+}: {
+  onHelp: () => void
+  filters: ReadonlyArray<string | null>
+}) {
   const [, setParams] = useSearchParams()
 
   useEffect(() => {
@@ -58,8 +62,8 @@ export function useShortcuts({ onHelp }: { onHelp: () => void }) {
       if (event.key.toLowerCase() === 'n') handled = focus('new-task-title')
       else if (event.key === '/') handled = focus('task-search')
       else if (event.key === '?') onHelp()
-      else if (Object.hasOwn(FILTER_KEYS, event.key)) {
-        const status = FILTER_KEYS[event.key]
+      else if (/^[1-9]$/.test(event.key) && Number(event.key) <= filters.length) {
+        const status = filters[Number(event.key) - 1]
         setParams((params) => {
           const next = new URLSearchParams(params)
           if (status) next.set('status', status)
@@ -72,5 +76,5 @@ export function useShortcuts({ onHelp }: { onHelp: () => void }) {
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onHelp, setParams])
+  }, [onHelp, setParams, filters])
 }

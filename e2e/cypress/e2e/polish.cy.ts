@@ -15,8 +15,14 @@ describe("polish", () => {
     );
 
     cy.focused().blur();
+    cy.findByRole("link", { name: /To do/ }); // statuses loaded
     cy.get("body").type("2");
-    cy.location("search").should("eq", "?status=pending");
+    cy.location("search").should("match", /^\?status=/);
+    cy.findByRole("link", { name: /To do/ }).should(
+      "have.attr",
+      "aria-current",
+      "page",
+    );
     cy.get("body").type("/");
     cy.focused().should("have.attr", "type", "search");
 
