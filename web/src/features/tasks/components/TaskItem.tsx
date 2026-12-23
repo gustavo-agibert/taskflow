@@ -1,11 +1,12 @@
 import { CalendarIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { memo, useRef, useState } from 'react'
+import { memo, useRef } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
 import { dueLabel } from '../dates'
+import { useEditing } from '../editing'
 import { isShiftedClick } from '../shiftedClick'
 import { PRIORITY_LABELS } from '../taskSchema'
 import { useTaskActions, type Task } from '../useTaskActions'
@@ -29,7 +30,7 @@ type Props = {
 }
 
 export const TaskItem = memo(function TaskItem({ task, handle, rowProps }: Props) {
-  const [editing, setEditing] = useState(false)
+  const { editing, open: startEditing, close: stopEditing } = useEditing(task.id)
   const { setCompleted, deleteTask } = useTaskActions()
   const pendingSave = task.id.startsWith('temp-') // optimistic, not on the server yet
   // One delete per row, however many clicks land before it re-renders.
@@ -45,7 +46,7 @@ export const TaskItem = memo(function TaskItem({ task, handle, rowProps }: Props
   if (editing) {
     return (
       <li {...rowProps}>
-        <TaskEditor task={task} onDone={() => setEditing(false)} />
+        <TaskEditor task={task} onDone={stopEditing} />
       </li>
     )
   }
@@ -115,7 +116,7 @@ export const TaskItem = memo(function TaskItem({ task, handle, rowProps }: Props
           size="icon-sm"
           aria-label={`Edit "${task.title}"`}
           disabled={pendingSave}
-          onClick={() => setEditing(true)}
+          onClick={startEditing}
         >
           <PencilIcon />
         </Button>

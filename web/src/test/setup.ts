@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom/vitest'
+import { resetEditing } from '@/features/tasks/editing'
 import { resetShiftedClick } from '@/features/tasks/shiftedClick'
 
 // jsdom has no matchMedia; the theme code asks it for the OS preference.
@@ -14,5 +15,8 @@ window.matchMedia ??= (query: string) =>
     dispatchEvent: () => false,
   }) as MediaQueryList
 
-// The task rows remember the last click (see shiftedClick.ts); start clean.
-afterEach(() => resetShiftedClick())
+// Task rows share state across the page (last click, open editor): start clean.
+afterEach(() => {
+  resetShiftedClick()
+  resetEditing()
+})
