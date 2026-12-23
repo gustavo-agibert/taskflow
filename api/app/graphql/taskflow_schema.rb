@@ -42,6 +42,8 @@ class TaskflowSchema < GraphQL::Schema
 
     if (id = decode_id(global_id, "Task"))
       user.tasks.kept.find_by(id: id)
+    elsif (id = decode_id(global_id, "Status"))
+      user.statuses.find_by(id: id)
     elsif (id = decode_id(global_id, "User"))
       user if user.id.to_s == id
     end
@@ -60,6 +62,7 @@ class TaskflowSchema < GraphQL::Schema
     case object
     when Task then Types::TaskType
     when User then Types::UserType
+    when Status then Types::StatusType
     else raise GraphQL::RequiredImplementationMissingError, "No GraphQL type for #{object.class}"
     end
   end

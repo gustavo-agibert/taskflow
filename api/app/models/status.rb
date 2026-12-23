@@ -1,0 +1,51 @@
+# A step a task can be in, owned by one user (ADR 0008). Its kind says
+# whether a task there counts as completed: tasks in a done status have
+# completed_at set, are never overdue, and are what the board collapses.
+#
+# Invariants, kept by the status mutations (Mutations::StatusMutation) under
+# a lock on the user:
+# - each kind has exactly one default (so at least one status of each kind);
+# - a task only moves along an allowed transition (StatusTransition).
+class Status < ApplicationRecord
+  COLORS = %w[slate gray red orange amber yellow green teal blue indigo violet pink].freeze
+
+  DEFAULTS = [
+    { name: "To do", kind: :open, color: "slate", default: true },
+    { name: "In progress", kind: :open, color: "blue" },
+    { name: "Done", kind: :done, color: "green", default: true }
+  ].freeze
+  DEFAULT_TRANSITIONS = [
+    [ "To do", "In progress" ], [ "In progress", "To do" ], [ "In progress", "Done" ],
+    [ "To do", "Done" ], [ "Done", "To do" ]
+  ].freeze
+
+  belongs_to :user
+  has_many :tasks, dependent: :restrict_with_exception
+  has_many :outgoing_transitions, class_name: "StatusTransition", foreign_key: :from_status_id,
+                                  inverse_of: :from_status, dependent: :delete_all
+  has_many :next_statuses, through: :outgoing_transitions, source: :to_status
+
+  enum :kind, { open: 0, done: 1 }, validate: true, prefix: true
+
+  normalizes :name, with: ->(name) { name.squish }
+
+  validates :name, presence: true, length: { maximum: 50 },
+                   uniqueness: { scope: :user_id, case_sensitive: false }
+  validates :color, inclusion: { in: COLORS }
+
+  scope :ordered, -> { order(:position, :id) }
+
+  # Gives a new user the default statuses and transitions.
+  def self.create_defaults_for!(user)
+    by_name = DEFAULTS.each_with_index.to_h do |attributes, position|
+      [ attributes[:name], user.statuses.create!(attributes.merge(position: position)) ]
+    end
+    DEFAULT_TRANSITIONS.each do |from, to|
+      StatusTransition.create!(from_status: by_name.fetch(from), to_status: by_name.fetch(to))
+    end
+  end
+
+  def allows_transition_to?(other)
+    other == self || outgoing_transitions.exists?(to_status_id: other.id)
+  end
+end

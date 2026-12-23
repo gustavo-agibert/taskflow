@@ -5,6 +5,10 @@ class User < ApplicationRecord
   has_secure_password
   has_many :sessions, dependent: :destroy
   has_many :tasks, dependent: :delete_all # no task callbacks to run; one DELETE
+  # After tasks, which reference them; their transitions go by ON DELETE CASCADE.
+  has_many :statuses, -> { ordered }, dependent: :delete_all, inverse_of: :user
+
+  after_create { Status.create_defaults_for!(self) }
 
   # The user's preferred task order; "manual" enables drag-and-drop.
   enum :sort_mode, { manual: 0, newest: 1, due_date: 2, priority: 3 }, default: :newest,
@@ -16,6 +20,8 @@ class User < ApplicationRecord
                             format: { with: URI::MailTo::EMAIL_REGEXP, allow_blank: true }
   validates :password, length: { in: PASSWORD_LENGTH }, allow_nil: true
   validate :password_fits_bcrypt
+
+  def default_status(kind) = statuses.find_by!(kind: kind, default: true)
 
   private
 

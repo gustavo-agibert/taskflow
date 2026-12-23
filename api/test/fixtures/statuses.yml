@@ -1,0 +1,25 @@
+# The defaults every user gets (Status::DEFAULTS), for both fixture users.
+<% { one: "one", two: "two" }.each do |user, prefix| %>
+<%= prefix %>_todo:
+  user: <%= user %>
+  name: To do
+  kind: 0
+  color: slate
+  position: 0
+  default: true
+
+<%= prefix %>_doing:
+  user: <%= user %>
+  name: In progress
+  kind: 0
+  color: blue
+  position: 1
+
+<%= prefix %>_done:
+  user: <%= user %>
+  name: Done
+  kind: 1
+  color: green
+  position: 2
+  default: true
+<% end %>

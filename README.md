@@ -111,3 +111,4 @@ Choices that are justified on their own (see the ADRs):
 - [0005 – Live sync over Action Cable](docs/adr/0005-live-sync.md)
 - [0006 – Soft delete with undo](docs/adr/0006-soft-delete.md)
 - [0007 – Testing strategy](docs/adr/0007-testing-strategy.md)
+- [0008 – Custom statuses with allowed transitions](docs/adr/0008-custom-statuses.md)

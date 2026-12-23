@@ -2,7 +2,7 @@
 
 module Types
   class TaskCountsType < Types::BaseObject
-    description "Number of tasks per status, for the filter tabs."
+    description "Number of tasks open and completed. Deprecated: use statusCounts."
 
     field :total, Int, null: false, description: "All tasks, pending and completed."
     field :pending, Int, null: false

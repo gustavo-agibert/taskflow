@@ -25,6 +25,7 @@ class E2eResetTest < ActionDispatch::IntegrationTest
     assert_equal 204, run_reset
     assert_not User.exists?
     assert_not Task.exists?
+    assert_not Status.exists?
   ensure
     Rails.env.singleton_class.remove_method(:e2e?)
   end
