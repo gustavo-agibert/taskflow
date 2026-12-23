@@ -14,4 +14,6 @@ it('shows on every screen size, with the word for screen readers', () => {
   expect(status).toHaveTextContent('Live')
   // Visually just the dot on narrow screens, the word from `sm` up.
   expect(screen.getByText('Live')).toHaveClass('sr-only', 'sm:not-sr-only')
+  // Sighted users get the word on hover too.
+  expect(status).toHaveAttribute('title', 'Live')
 })

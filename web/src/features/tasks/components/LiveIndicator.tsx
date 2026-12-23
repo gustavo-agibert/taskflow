@@ -10,6 +10,7 @@ export function LiveIndicator() {
       role="status"
       data-test="live-status"
       data-status={status}
+      title={live ? 'Live' : 'Connecting…'}
       className="text-muted-foreground inline-flex items-center gap-1.5 text-xs"
     >
       <span

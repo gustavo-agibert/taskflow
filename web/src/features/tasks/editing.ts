@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 
 // Which task is open in the inline editor: one at a time, so opening
 // another closes the first (as Escape would, discarding its changes) and
@@ -24,6 +24,9 @@ export function useEditing(taskId: string) {
   const close = useCallback(() => {
     if (editingId === taskId) setEditingId(null)
   }, [taskId])
+  // A row that goes away (deleted, filtered out, list left, signed out)
+  // takes its editor with it, so it can't reopen when the row comes back.
+  useEffect(() => close, [close])
   return { editing, open, close }
 }
 
