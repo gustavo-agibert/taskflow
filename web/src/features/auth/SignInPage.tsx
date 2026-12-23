@@ -5,6 +5,7 @@ import { Link, useLocation } from 'react-router'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { submitMutation } from '@/lib/form-errors'
+import { useSingleFlight } from '@/lib/single-flight'
 import { AuthLayout } from './AuthLayout'
 import { FormError, FormField } from './FormField'
 import { MeQuery, SignInMutation } from './operations'
@@ -37,13 +38,15 @@ export function SignInPage() {
     defaultValues: { emailAddress: state?.email ?? '' },
   })
 
-  const onSubmit = handleSubmit(async (values) => {
-    await submitMutation(
-      async () => (await signIn({ variables: values })).data?.signIn,
-      setError,
-      [],
-    )
-  })
+  const onSubmit = useSingleFlight(
+    handleSubmit(async (values) => {
+      await submitMutation(
+        async () => (await signIn({ variables: values })).data?.signIn,
+        setError,
+        [],
+      )
+    }),
+  )
 
   return (
     <AuthLayout
