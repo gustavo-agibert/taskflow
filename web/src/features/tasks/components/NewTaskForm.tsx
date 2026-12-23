@@ -1,9 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { PlusIcon } from 'lucide-react'
+import { ChevronDownIcon, PlusIcon } from 'lucide-react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
+import { Textarea } from '@/components/ui/textarea'
 import { FormError } from '@/features/auth/FormField'
 import { submitMutation } from '@/lib/form-errors'
 import {
@@ -19,6 +21,8 @@ const EMPTY: TaskFormValues = { title: '', description: '', priority: 'MEDIUM', 
 
 export function NewTaskForm() {
   const { createTask } = useTaskActions()
+  // Details stay tucked away so a quick add is still one line.
+  const [showDetails, setShowDetails] = useState(false)
   const {
     register,
     handleSubmit,
@@ -32,12 +36,18 @@ export function NewTaskForm() {
     // Clear right away: the optimistic task is already in the list, so the
     // next one can be typed without waiting for the server.
     reset(EMPTY)
+    setShowDetails(false)
     setFocus('title')
     const payload = await submitMutation(() => createTask(toInput(values)), setError, TASK_FIELDS)
-    if (!payload) reset(values, { keepErrors: true }) // give the text back on failure
+    if (!payload) {
+      reset(values, { keepErrors: true }) // give the text back on failure
+      if (values.description) setShowDetails(true)
+    }
   })
 
   const titleError = errors.title?.message
+  const descriptionError = errors.description?.message
+  const description = register('description')
 
   return (
     <form onSubmit={onSubmit} noValidate aria-label="New task" className="space-y-2">
@@ -63,12 +73,51 @@ export function NewTaskForm() {
             ))}
           </NativeSelect>
           <Input type="date" aria-label="Due date" className="w-auto" {...register('dueOn')} />
+          <Button
+            type="button"
+            variant="ghost"
+            aria-expanded={showDetails}
+            aria-controls="new-task-description"
+            onClick={() => {
+              const next = !showDetails
+              setShowDetails(next)
+              if (next) requestAnimationFrame(() => setFocus('description'))
+            }}
+          >
+            Details
+            <ChevronDownIcon
+              aria-hidden
+              className={showDetails ? 'rotate-180 transition-transform' : 'transition-transform'}
+            />
+          </Button>
           <Button type="submit">
             <PlusIcon aria-hidden />
             Add
           </Button>
         </div>
       </div>
+      {showDetails && (
+        <Textarea
+          id="new-task-description"
+          aria-label="New task description"
+          placeholder="Add a description… (Ctrl+Enter to add the task)"
+          rows={3}
+          aria-invalid={descriptionError ? true : undefined}
+          aria-describedby={descriptionError ? 'new-task-description-error' : undefined}
+          {...description}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+              event.preventDefault()
+              void onSubmit()
+            }
+          }}
+        />
+      )}
+      {descriptionError && (
+        <p id="new-task-description-error" className="text-destructive text-sm">
+          {descriptionError}
+        </p>
+      )}
       {titleError && (
         <p id="new-task-title-error" className="text-destructive text-sm">
           {titleError}

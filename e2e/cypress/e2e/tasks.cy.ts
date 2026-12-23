@@ -56,6 +56,21 @@ describe("tasks", () => {
     titles().should("have.length", 1).and("have.text", "Write report");
   });
 
+  it("creates a task with a description", () => {
+    cy.findByRole("textbox", { name: "New task title" }).type("Plan trip");
+    cy.findByRole("button", { name: "Details" }).click();
+    cy.findByRole("textbox", { name: "New task description" }).type(
+      "Book flights{enter}Find a hotel{ctrl+enter}",
+    );
+    cy.findByRole("list", { name: "Tasks" }).within(() => {
+      cy.findByText("Plan trip");
+      cy.findByText(/Book flights\s+Find a hotel/);
+    });
+    cy.get("[data-test=task][aria-busy]").should("not.exist");
+    cy.reload();
+    cy.findByText(/Book flights\s+Find a hotel/); // saved, not just optimistic
+  });
+
   it("deletes a task and brings it back with undo", () => {
     add("Buy milk");
     cy.findByRole("button", { name: 'Delete "Buy milk"' }).click();

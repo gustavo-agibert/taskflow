@@ -387,6 +387,50 @@ describe('task actions', () => {
     expect(screen.getByRole('combobox', { name: 'Priority' })).toHaveValue('MEDIUM')
   })
 
+  it('adds a task with a description, submitted with Ctrl+Enter', async () => {
+    const created = task('3', 'New one', { description: 'Two lines\nof detail' })
+    renderApp('/tasks', [
+      signedIn,
+      { ...countsMock(1, 1), maxUsageCount: Number.POSITIVE_INFINITY },
+      listMock([task('1', 'Buy milk')]),
+      {
+        request: {
+          query: CreateTaskMutation,
+          variables: {
+            title: 'New one',
+            description: 'Two lines\nof detail',
+            priority: 'MEDIUM',
+            dueOn: null,
+          },
+        },
+        result: payload('CreateTaskPayload', 'createTask', created),
+      },
+    ])
+    await screen.findByText('Buy milk')
+    const form = screen.getByRole('form', { name: 'New task' })
+    expect(within(form).queryByRole('textbox', { name: 'New task description' })).toBeNull()
+
+    await userEvent.type(within(form).getByRole('textbox', { name: 'New task title' }), 'New one')
+    const toggle = within(form).getByRole('button', { name: 'Details' })
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const details = within(form).getByRole('textbox', { name: 'New task description' })
+    await waitFor(() => expect(details).toHaveFocus())
+    // Plain Enter is a new line, not a submit.
+    await userEvent.type(details, 'Two lines{enter}of detail')
+    expect(details).toHaveValue('Two lines\nof detail')
+    await userEvent.keyboard('{Control>}{Enter}{/Control}')
+
+    await waitFor(() => expect(rows()[0]).toHaveTextContent('New one'))
+    await waitFor(() => expect(rows()[0]).not.toHaveAttribute('aria-busy'))
+    // The form starts over, details closed.
+    expect(within(form).queryByRole('textbox', { name: 'New task description' })).toBeNull()
+    expect(within(form).getByRole('button', { name: 'Details' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+  })
+
   it("keeps the text and shows the API's validation error", async () => {
     renderApp('/tasks', [
       signedIn,
