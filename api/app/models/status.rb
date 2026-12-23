@@ -2,7 +2,8 @@
 # whether a task there counts as completed: tasks in a done status have
 # completed_at set, are never overdue, and are what the board collapses.
 #
-# Invariants, kept by Statuses::* under a lock on the user:
+# Invariants, kept by the status mutations (Mutations::StatusMutation) under
+# a lock on the user:
 # - each kind has exactly one default (so at least one status of each kind);
 # - a task only moves along an allowed transition (StatusTransition).
 class Status < ApplicationRecord

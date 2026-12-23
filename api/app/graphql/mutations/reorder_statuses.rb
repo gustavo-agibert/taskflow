@@ -9,9 +9,13 @@ module Mutations
       locked do
         raw = ids.map { TaskflowSchema.decode_id(_1, "Status") }
         current = current_user.statuses.pluck(:id).map(&:to_s)
-        throw :failed, failure("ids", "List every status exactly once") unless raw.sort == current.sort
+        unless raw.none?(&:nil?) && raw.sort == current.sort
+          throw :failed, failure("ids", "List every status exactly once")
+        end
 
-        raw.each_with_index { |id, position| current_user.statuses.where(id: id).update_all(position: position) }
+        # One UPDATE; ids are known integers by now.
+        cases = raw.each_with_index.map { |id, position| "WHEN #{Integer(id)} THEN #{position}" }.join(" ")
+        current_user.statuses.unscope(:order).update_all(Arel.sql("position = CASE id #{cases} END"))
         success
       end
     end

@@ -105,7 +105,7 @@ type MoveTaskPayload {
 type Mutation {
   changeTaskStatus(id: ID!, statusId: ID!): ChangeTaskStatusPayload
   completeTask(id: ID!): CompleteTaskPayload
-  createStatus(color: String, kind: StatusKind = OPEN, name: String!): CreateStatusPayload
+  createStatus(color: StatusColor, kind: StatusKind = OPEN, name: String!): CreateStatusPayload
   createTask(description: String, dueOn: ISO8601Date, priority: TaskPriority, title: String!): CreateTaskPayload
   deleteStatus(
     id: ID!
@@ -146,7 +146,7 @@ type Mutation {
   signOut: SignOutPayload
   signUp(emailAddress: String!, password: String!, passwordConfirmation: String!): SignUpPayload
   updatePreferences(sortMode: SortMode!): UpdatePreferencesPayload
-  updateStatus(color: String, id: ID!, isDefault: Boolean, kind: StatusKind, name: String): UpdateStatusPayload
+  updateStatus(color: StatusColor, id: ID!, isDefault: Boolean, kind: StatusKind, name: String): UpdateStatusPayload
   updateTask(description: String, dueOn: ISO8601Date, id: ID!, priority: TaskPriority, title: String): UpdateTaskPayload
 }
 
@@ -389,10 +389,7 @@ enum SortMode {
 One of the signed-in user's statuses (ADR 0008).
 """
 type Status implements Node {
-  """
-  One of slate, gray, red, orange, amber, yellow, green, teal, blue, indigo, violet, pink.
-  """
-  color: String!
+  color: StatusColor!
   id: ID!
 
   """
@@ -414,11 +411,45 @@ type Status implements Node {
 }
 
 """
+The palette a status's colour comes from.
+"""
+enum StatusColor {
+  AMBER
+  BLUE
+  GRAY
+  GREEN
+  INDIGO
+  ORANGE
+  PINK
+  RED
+  SLATE
+  TEAL
+  VIOLET
+  YELLOW
+}
+
+"""
 How many of the user's tasks are in one status, for the filter tabs and board columns.
 """
 type StatusCount {
   count: Int!
   statusId: ID!
+}
+
+"""
+The signed-in user's statuses changed, in any tab or device. Tasks may have
+moved or changed completion with them: refetch tasks and counts.
+"""
+type StatusEvent {
+  """
+  The browser tab that made the change (its X-Client-Id), so that tab can skip its own echo.
+  """
+  origin: String
+
+  """
+  All the user's statuses, as they are now.
+  """
+  statuses: [Status!]!
 }
 
 """
@@ -437,6 +468,11 @@ enum StatusKind {
 }
 
 type Subscription {
+  """
+  Changes to your statuses made anywhere: other tabs, other devices.
+  """
+  statusEvents: StatusEvent!
+
   """
   Changes to your tasks made anywhere: other tabs, other devices.
   """

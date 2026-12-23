@@ -11,8 +11,9 @@ module Mutations
       status = current_user.statuses.find_by(id: TaskflowSchema.decode_id(status_id, "Status"))
       return { task: nil, errors: [ { path: [ "statusId" ], message: "Status not found" } ] } unless status
 
-      was_completed = task.completed?
-      return { task: nil, errors: errors_from(task) } unless task.move_to(status)
+      was_completed = nil
+      moved = task.move_to(status) { was_completed = task.completed? }
+      return { task: nil, errors: errors_from(task).map { _1.merge(path: [ "statusId" ]) } } unless moved
 
       # Clients keep one cache rule per kind; crossing open/done is what
       # moves a task between their lists.

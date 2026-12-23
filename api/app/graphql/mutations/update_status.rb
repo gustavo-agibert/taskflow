@@ -8,7 +8,7 @@ module Mutations
   class UpdateStatus < StatusMutation
     argument :id, ID, required: true
     argument :name, String, required: false
-    argument :color, String, required: false
+    argument :color, Types::StatusColorEnum, required: false
     argument :kind, Types::StatusKindEnum, required: false
     argument :is_default, Boolean, required: false
 
@@ -17,9 +17,9 @@ module Mutations
     def resolve(id:, name: nil, color: nil, kind: nil, is_default: nil)
       locked do
         status = find_status!(id)
-        if status.default? && ((kind && kind != status.kind) || is_default == false)
-          throw :failed, failure(kind ? "kind" : "isDefault",
-                                 "Make another #{status.kind} status the default first")
+        if status.default?
+          refused = [ ("kind" if kind && kind != status.kind), ("isDefault" if is_default == false) ].compact
+          throw :failed, failure(refused.first, "Make another #{status.kind} status the default first") if refused.any?
         end
 
         status.assign_attributes({ name: name, color: color, kind: kind }.compact)

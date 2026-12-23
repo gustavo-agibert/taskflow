@@ -5,7 +5,7 @@ module Mutations
   class CreateStatus < StatusMutation
     argument :name, String, required: true
     argument :kind, Types::StatusKindEnum, required: false, default_value: "open"
-    argument :color, String, required: false
+    argument :color, Types::StatusColorEnum, required: false
 
     field :status, Types::StatusType, null: true
 

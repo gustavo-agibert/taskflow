@@ -17,10 +17,12 @@ module Mutations
         status = find_status!(id)
         throw :failed, failure("id", "Make another #{status.kind} status the default first") if status.default?
 
-        count = status.tasks.count
-        moved = count.positive? ? move_tasks(status, move_tasks_to, count) : 0
+        # Trashed tasks move too (Undo may bring them back), but the user is
+        # told about the ones they can see, as the filter tabs count them.
+        visible = status.tasks.kept.count
+        moved = move_tasks(status, move_tasks_to, visible) if status.tasks.exists?
         status.destroy!
-        success(deleted_status_id: id, moved_task_count: moved)
+        success(deleted_status_id: id, moved_task_count: moved ? visible : 0)
       end
     end
 
@@ -28,7 +30,8 @@ module Mutations
 
     def move_tasks(status, target_id, count)
       unless target_id
-        throw :failed, failure("moveTasksTo", "Choose where to move its #{count} #{'task'.pluralize(count)}")
+        message = count.positive? ? "Choose where to move its #{count} #{'task'.pluralize(count)}" : "Choose where to move its deleted tasks"
+        throw :failed, failure("moveTasksTo", message)
       end
       target = find_status!(target_id, path: "moveTasksTo")
       throw :failed, failure("moveTasksTo", "Choose another status") if target == status

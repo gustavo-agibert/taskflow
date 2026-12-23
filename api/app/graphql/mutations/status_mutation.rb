@@ -15,7 +15,8 @@ module Mutations
       found or throw(:failed, failure(path, "Status not found"))
     end
 
-    # Runs the block in a transaction with the user row locked. A
+    # Runs the block in a transaction with the user row locked (the same lock
+    # task moves take, see Task#move_to), and tells the user's other tabs. A
     # `throw :failed, payload` inside it rolls back and returns the payload.
     # requires_new, so the rollback also works inside an outer transaction.
     def locked
@@ -25,6 +26,7 @@ module Mutations
         result = catch(:failed) { yield }
         raise ActiveRecord::Rollback if result[:errors].present?
       end
+      StatusEvents.publish(current_user, origin: context[:client_id]) if result[:errors].empty?
       result
     end
 
@@ -33,7 +35,7 @@ module Mutations
     def invalid(record) = throw(:failed, { errors: errors_from(record) })
 
     def success(**extra)
-      { statuses: current_user.statuses.reload.includes(outgoing_transitions: :to_status).to_a, errors: [] }.merge(extra)
+      { statuses: current_user.statuses.reload.to_a, errors: [] }.merge(extra)
     end
   end
 end

@@ -82,10 +82,22 @@ class TaskTest < ActiveSupport::TestCase
     assert_not task.reload.completed?
   end
 
+  test "a move is checked against the task as it is now, not as it was loaded" do
+    stale = Task.find(tasks(:groceries).id)        # tab B loads it in To do
+    tasks(:groceries).complete!                    # tab A moves it to Done
+    assert_not stale.move_to(statuses(:one_doing)) # Done -> In progress is not allowed
+    assert_equal statuses(:one_done), tasks(:groceries).reload.status
+  end
+
+  test "a move sees transitions changed meanwhile" do
+    task = Task.find(tasks(:groceries).id)
+    StatusTransition.where(from_status: statuses(:one_todo), to_status: statuses(:one_doing)).delete_all
+    assert_not task.move_to(statuses(:one_doing))
+  end
+
   test "can't be in another user's status" do
     task = tasks(:groceries)
     task.status = statuses(:two_doing)
-    task.skip_transition_check = true
     assert_not task.valid?
     assert_includes task.errors[:status], "is not found"
   end

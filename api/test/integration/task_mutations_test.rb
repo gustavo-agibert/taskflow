@@ -56,7 +56,7 @@ class TaskMutationsTest < ActionDispatch::IntegrationTest
     assert_equal statuses(:one_doing), tasks(:groceries).reload.status
 
     result = run_mutation("changeTaskStatus", args, { id: gid(tasks(:dentist)), statusId: gid(statuses(:one_doing)) })
-    assert_equal [ { "path" => [ "status" ], "message" => "Status can't change from Done to In progress" } ], result["errors"]
+    assert_equal [ { "path" => [ "statusId" ], "message" => "Status can't change from Done to In progress" } ], result["errors"]
 
     result = run_mutation("changeTaskStatus", args, { id: gid(tasks(:groceries)), statusId: gid(statuses(:two_done)) })
     assert_equal [ { "path" => [ "statusId" ], "message" => "Status not found" } ], result["errors"]

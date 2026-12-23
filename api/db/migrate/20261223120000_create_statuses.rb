@@ -52,6 +52,8 @@ class CreateStatuses < ActiveRecord::Migration[8.1]
     add_index :tasks, [ :user_id, :status_id ], where: "discarded_at IS NULL", name: "index_tasks_on_user_and_status_id_kept"
   end
 
+  # Back to pending/completed: completed_at still says which a task was,
+  # but every status, its name and its transitions are lost.
   def down
     remove_reference :tasks, :status, foreign_key: true
     drop_table :status_transitions

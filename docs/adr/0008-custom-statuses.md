@@ -11,7 +11,8 @@ Tasks were either pending or completed. Users want their own steps (e.g. "In pro
 - **Transitions** are explicit, one-way edges between two statuses. The model refuses any other move. Staying put is always allowed.
 - Each kind has exactly **one default**. New tasks start in the open default, and the checkbox moves a task to the done default and back, if that transition is allowed. A default can't be deleted or change kind, so each kind always has at least one status.
 - Deleting a status that has tasks needs a target status. Its tasks move there regardless of the transitions, because the user chose where they go.
-- Status changes lock the user row, like reordering tasks, so two tabs can't break these rules together. Each status mutation returns the whole list, so the client replaces it rather than patching it.
+- Status changes and task moves take the same lock on the user row, and a move is checked against the task as it is now. Two tabs can't break these rules together, even by moving one task at the same moment.
+- Each status mutation returns the whole list, so the client replaces it rather than patching it. It also publishes one coarse `statusEvents` event to the user's other tabs, since one change can move or complete many tasks at once. The other tabs replace their list and refetch tasks and counts.
 - The old `status: PENDING/COMPLETED` filter and `taskCounts` stay, deprecated, until the web app has moved to `statusId` and `statusCounts`.
 
 ## Consequences

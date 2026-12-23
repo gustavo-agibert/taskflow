@@ -14,6 +14,16 @@ class StatusMutationsTest < ActionDispatch::IntegrationTest
     body.dig("data", name)
   end
 
+  # Swaps one method of one object for the block's duration.
+  def with_replaced(object, name, replacement)
+    original = object.method(name)
+    object.define_singleton_method(name, &replacement)
+    yield
+  ensure
+    object.singleton_class.send(:remove_method, name)
+    object.define_singleton_method(name, original) unless object.respond_to?(name)
+  end
+
   def names(result) = result["statuses"].map { _1["name"] }
 
   test "statuses lists the user's own, in order, with their transitions" do
@@ -40,13 +50,27 @@ class StatusMutationsTest < ActionDispatch::IntegrationTest
     assert_empty graphql(query, variables: { statusId: gid(statuses(:two_todo)) }).dig("data", "tasks", "nodes")
   end
 
+  test "a page of tasks loads the next statuses of all its statuses in one query" do
+    users(:one).tasks.create!(title: "Another")
+    tasks(:groceries).move_to(statuses(:one_doing)) # tasks in all three statuses
+    queries = []
+    counter = ->(*, payload) { queries << payload[:sql] if payload[:sql].include?("status_transitions") }
+    body = ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+      graphql("{ tasks { nodes { status { name nextStatuses { name } } } } }")
+    end
+
+    assert_nil body["errors"]
+    assert_equal 4, body.dig("data", "tasks", "nodes").size
+    assert_equal 1, queries.size, queries.join("\n")
+  end
+
   test "createStatus adds one at the end" do
-    result = mutate("createStatus", { name: "String!", kind: "StatusKind", color: "String" },
-                    { name: "Review", kind: "OPEN", color: "violet" })
+    result = mutate("createStatus", { name: "String!", kind: "StatusKind", color: "StatusColor" },
+                    { name: "Review", kind: "OPEN", color: "VIOLET" })
 
     assert_empty result["errors"]
     assert_equal [ "To do", "In progress", "Done", "Review" ], names(result)
-    assert_equal({ "color" => "violet", "position" => 3, "nextStatuses" => [] }, result["statuses"].last.slice("color", "position", "nextStatuses"))
+    assert_equal({ "color" => "VIOLET", "position" => 3, "nextStatuses" => [] }, result["statuses"].last.slice("color", "position", "nextStatuses"))
   end
 
   test "createStatus returns validation errors as data" do
@@ -94,16 +118,58 @@ class StatusMutationsTest < ActionDispatch::IntegrationTest
     mutate("updateStatus", { id: "ID!", isDefault: "Boolean" }, { id: gid(statuses(:one_doing)), isDefault: true })
 
     result = mutate("deleteStatus", { id: "ID!" }, { id: id })
-    assert_equal [ { "path" => [ "moveTasksTo" ], "message" => "Choose where to move its 4 tasks" } ], result["errors"]
+    assert_equal [ { "path" => [ "moveTasksTo" ], "message" => "Choose where to move its 2 tasks" } ], result["errors"]
 
     result = mutate("deleteStatus", { id: "ID!", moveTasksTo: "ID" }, { id: id, moveTasksTo: gid(statuses(:one_done)) },
                     extra: "deletedStatusId movedTaskCount")
     assert_empty result["errors"]
-    assert_equal({ "deletedStatusId" => id, "movedTaskCount" => 4 }, result.slice("deletedStatusId", "movedTaskCount"))
+    assert_equal({ "deletedStatusId" => id, "movedTaskCount" => 2 }, result.slice("deletedStatusId", "movedTaskCount"))
     assert_equal [ "In progress", "Done" ], names(result)
     assert tasks(:groceries).reload.completed?, "moved to a done status, so completed"
     assert tasks(:recent_trash).reload.completed?
     assert_equal [ "Done" ], result["statuses"].first["nextStatuses"].map { _1["name"] }, "its transitions went with it"
+  end
+
+  test "completion stays in step with the kind, after a kind change and a delete" do
+    in_step = -> { Task.where(user: users(:one)).includes(:status).all? { _1.completed_at.present? == _1.status.kind_done? } }
+    tasks(:groceries).move_to(statuses(:one_doing))
+    mutate("updateStatus", { id: "ID!", kind: "StatusKind" }, { id: gid(statuses(:one_doing)), kind: "DONE" })
+    assert in_step.call
+    mutate("updateStatus", { id: "ID!", isDefault: "Boolean" }, { id: gid(statuses(:one_doing)), isDefault: true })
+    mutate("deleteStatus", { id: "ID!", moveTasksTo: "ID" }, { id: gid(statuses(:one_done)), moveTasksTo: gid(statuses(:one_todo)) })
+    assert in_step.call
+    assert_not tasks(:dentist).reload.completed?
+  end
+
+  test "an unknown colour is refused by the schema" do
+    body = graphql('mutation { updateStatus(id: "x", color: "chartreuse") { errors { message } } }')
+    assert_match(/StatusColor/, body["errors"].first["message"])
+  end
+
+  test "reorderStatuses refuses a malformed id as data" do
+    ids = [ gid(statuses(:one_todo)), gid(statuses(:one_doing)), "not-an-id" ]
+    assert_equal "List every status exactly once", mutate("reorderStatuses", { ids: "[ID!]!" }, { ids: ids })["errors"].first["message"]
+  end
+
+  test "status changes tell the user's other tabs, failures don't" do
+    published = []
+    with_replaced(StatusEvents, :publish, ->(user, origin:) { published << [ user, origin ] }) do
+      mutate("createStatus", { name: "String!" }, { name: "Review" })
+      mutate("createStatus", { name: "String!" }, { name: "Done" }) # taken
+      mutate("deleteStatus", { id: "ID!" }, { id: gid(statuses(:one_doing)) })
+    end
+    assert_equal [ [ users(:one), nil ] ] * 2, published
+  end
+
+  test "statusEvents is delivered to the owner's subscribers after commit" do
+    triggered = []
+    with_replaced(TaskflowSchema.subscriptions, :trigger, ->(*args, **kw) { triggered << [ args, kw ] }) do
+      mutate("createStatus", { name: "String!" }, { name: "Review" })
+    end
+    (name, _args, payload), options = triggered.first
+    assert_equal :status_events, name
+    assert_equal users(:one), payload[:user]
+    assert_equal({ scope: users(:one) }, options)
   end
 
   test "a default status can't be deleted" do

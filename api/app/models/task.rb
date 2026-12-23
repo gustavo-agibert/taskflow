@@ -44,9 +44,6 @@ class Task < ApplicationRecord
   belongs_to :user
   belongs_to :status
 
-  # Set by Statuses::Delete, which moves tasks out of a status being deleted
-  # wherever the user says, transitions or not.
-  attribute :skip_transition_check, :boolean, default: false
 
   enum :priority, { low: 0, medium: 1, high: 2 }, default: :medium, validate: true
 
@@ -57,7 +54,7 @@ class Task < ApplicationRecord
   normalizes :description, with: ->(description) { description.presence }
 
   validate :status_belongs_to_user
-  validate :transition_allowed, on: :update, if: -> { status_id_changed? && !skip_transition_check }
+  validate :transition_allowed, on: :update, if: :status_id_changed?
 
   # New tasks start in the user's default open status.
   before_validation(on: :create) { self.status ||= user&.statuses&.find_by(kind: :open, default: true) }
@@ -109,9 +106,18 @@ class Task < ApplicationRecord
   def complete! = tap { complete or raise ActiveRecord::RecordInvalid, self }
   def reopen! = tap { reopen or raise ActiveRecord::RecordInvalid, self }
 
+  # Checked and saved under the owner's lock (the one status changes take),
+  # against the task as it is now: two tabs moving it at once, or one
+  # editing the transitions meanwhile, can't let a forbidden move through.
+  # The block, if given, sees the reloaded task before the move.
   def move_to(new_status)
-    self.status = new_status
-    save
+    transaction do
+      user.lock!
+      reload
+      yield if block_given?
+      self.status = new_status
+      save or raise ActiveRecord::Rollback
+    end.present?
   end
 
   # "Undo" for a delete. The old position may be stale if the list was

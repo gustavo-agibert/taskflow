@@ -71,7 +71,7 @@ module Types
       Tasks::Listing.new(relation: relation, sort_mode: sort || user.sort_mode)
     end
 
-    def statuses = current_user!.statuses.includes(outgoing_transitions: :to_status)
+    def statuses = current_user!.statuses
 
     # One grouped query for every status.
     def status_counts(search: nil)
