@@ -31,7 +31,7 @@ export function NewTaskForm() {
   const onSubmit = handleSubmit(async (values) => {
     // Clear right away: the optimistic task is already in the list, so the
     // next one can be typed without waiting for the server.
-    reset({ ...EMPTY, priority: values.priority })
+    reset(EMPTY)
     setFocus('title')
     const payload = await submitMutation(() => createTask(toInput(values)), setError, TASK_FIELDS)
     if (!payload) reset(values, { keepErrors: true }) // give the text back on failure

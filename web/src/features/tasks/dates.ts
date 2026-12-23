@@ -21,15 +21,19 @@ export function dueLabel(dueOn: string, today = todayIso()): string {
   if (days === 0) return 'Due today'
   if (days === 1) return 'Due tomorrow'
   if (days === -1) return 'Due yesterday'
-  if (days < 0) return `${plural(-days, 'day')} overdue`
+  // A count stays readable for a week; past that, the date says more.
+  if (days < 0 && days > -7) return `${plural(-days, 'day')} overdue`
+  if (days < 0) return `Overdue since ${formatDay(dueOn, today)}`
   if (days < 7) return `Due in ${plural(days, 'day')}`
+  return `Due ${formatDay(dueOn, today)}`
+}
 
-  const [y, m, d] = dueOn.split('-').map(Number)
-  const date = new Date(y, m - 1, d)
-  const sameYear = dueOn.slice(0, 4) === today.slice(0, 4)
-  return `Due ${date.toLocaleDateString(undefined, {
+function formatDay(iso: string, today: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  const sameYear = iso.slice(0, 4) === today.slice(0, 4)
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
     month: 'short',
     day: 'numeric',
     ...(sameYear ? {} : { year: 'numeric' }),
-  })}`
+  })
 }

@@ -95,7 +95,7 @@ describe('task list', () => {
 
     expect(await screen.findByText('Buy milk')).toBeInTheDocument()
     expect(screen.getByText('High')).toBeInTheDocument()
-    expect(screen.getByText(/overdue/)).toBeInTheDocument()
+    expect(screen.getByText(/^Overdue since/)).toBeInTheDocument()
     expect(screen.getByRole('checkbox', { name: 'Mark "Write report" as pending' })).toBeChecked()
     expect(await screen.findByRole('link', { name: /Pending\s*1/ })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /All\s*2/ })).toHaveAttribute('aria-current', 'page')
@@ -383,6 +383,8 @@ describe('task actions', () => {
     await waitFor(() => expect(rows()[0]).not.toHaveAttribute('aria-busy')) // saved, not optimistic
     expect(await screen.findByRole('link', { name: /All\s*2/ })).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'New task title' })).toHaveValue('')
+    // The form starts over, priority included, like the due date.
+    expect(screen.getByRole('combobox', { name: 'Priority' })).toHaveValue('MEDIUM')
   })
 
   it("keeps the text and shows the API's validation error", async () => {
@@ -570,6 +572,33 @@ describe('task actions', () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(failures()).toBe(failuresBefore)
     expect(within(screen.getByRole('main')).getByText('Walk dog')).toBeInTheDocument()
+  })
+
+  it('keeps one editor open at a time', async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(2, 2),
+      listMock([task('1', 'Buy milk'), task('2', 'Walk dog')]),
+    ])
+
+    // Real clicks on two rows land at different heights (see shiftedClick.ts).
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit "Buy milk"' }), {
+      detail: 1,
+      clientY: 40,
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit "Walk dog"' }), {
+      detail: 1,
+      clientY: 110,
+    })
+
+    expect(await screen.findAllByRole('form', { name: /^Edit/ })).toHaveLength(1)
+    expect(screen.getByRole('form', { name: 'Edit "Walk dog"' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('checkbox', { name: 'Mark "Buy milk" as completed' }),
+    ).toBeInTheDocument()
+
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('form', { name: /^Edit/ })).not.toBeInTheDocument()
   })
 
   it('edits a task inline and cancels with Escape', async () => {

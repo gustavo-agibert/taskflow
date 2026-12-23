@@ -10,7 +10,8 @@ export function LiveIndicator() {
       role="status"
       data-test="live-status"
       data-status={status}
-      className="text-muted-foreground hidden items-center gap-1.5 text-xs sm:inline-flex"
+      title={live ? 'Live' : 'Connecting…'}
+      className="text-muted-foreground inline-flex items-center gap-1.5 text-xs"
     >
       <span
         aria-hidden
@@ -19,7 +20,8 @@ export function LiveIndicator() {
           live ? 'bg-emerald-500' : 'animate-pulse bg-amber-500',
         )}
       />
-      {live ? 'Live' : 'Connecting…'}
+      {/* Just the dot on narrow screens; screen readers always get the word. */}
+      <span className="sr-only sm:not-sr-only">{live ? 'Live' : 'Connecting…'}</span>
     </span>
   )
 }
