@@ -6,6 +6,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { FormError, FormField } from '@/features/auth/FormField'
 import { submitMutation } from '@/lib/form-errors'
+import { useSingleFlight } from '@/lib/single-flight'
 import {
   PRIORITY_LABELS,
   TASK_FIELDS,
@@ -33,14 +34,16 @@ export function TaskEditor({ task, onDone }: { task: Task; onDone: () => void })
     },
   })
 
-  const onSubmit = handleSubmit(async (values) => {
-    const payload = await submitMutation(
-      () => updateTask(task, toInput(values)),
-      setError,
-      TASK_FIELDS,
-    )
-    if (payload) onDone()
-  })
+  const onSubmit = useSingleFlight(
+    handleSubmit(async (values) => {
+      const payload = await submitMutation(
+        () => updateTask(task, toInput(values)),
+        setError,
+        TASK_FIELDS,
+      )
+      if (payload) onDone()
+    }),
+  )
 
   return (
     <form

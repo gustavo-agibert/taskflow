@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { submitMutation } from '@/lib/form-errors'
+import { useSingleFlight } from '@/lib/single-flight'
 import { AuthLayout } from './AuthLayout'
 import { FormError, FormField } from './FormField'
 import { SignUpMutation } from './operations'
@@ -36,24 +37,26 @@ export function SignUpPage() {
     formState: { errors, isSubmitting },
   } = useForm<Values>({ resolver: zodResolver(schema) })
 
-  const onSubmit = handleSubmit(async (values) => {
-    const payload = await submitMutation(
-      async () => (await signUp({ variables: values })).data?.signUp,
-      setError,
-      FIELDS,
-    )
-    if (!payload) return
+  const onSubmit = useSingleFlight(
+    handleSubmit(async (values) => {
+      const payload = await submitMutation(
+        async () => (await signUp({ variables: values })).data?.signUp,
+        setError,
+        FIELDS,
+      )
+      if (!payload) return
 
-    // Sign up and sign in are separate steps by design. Keep `from` so the
-    // user still lands where they were originally going.
-    navigate('/sign-in', {
-      state: {
-        email: values.emailAddress,
-        notice: 'Account created. Please sign in.',
-        from: state?.from,
-      },
-    })
-  })
+      // Sign up and sign in are separate steps by design. Keep `from` so the
+      // user still lands where they were originally going.
+      navigate('/sign-in', {
+        state: {
+          email: values.emailAddress,
+          notice: 'Account created. Please sign in.',
+          from: state?.from,
+        },
+      })
+    }),
+  )
 
   return (
     <AuthLayout

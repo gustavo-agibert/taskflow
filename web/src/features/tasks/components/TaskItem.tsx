@@ -1,11 +1,12 @@
 import { CalendarIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { memo, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
 import { dueLabel } from '../dates'
+import { isShiftedClick } from '../shiftedClick'
 import { PRIORITY_LABELS } from '../taskSchema'
 import { useTaskActions, type Task } from '../useTaskActions'
 import { TaskEditor } from './TaskEditor'
@@ -31,6 +32,15 @@ export const TaskItem = memo(function TaskItem({ task, handle, rowProps }: Props
   const [editing, setEditing] = useState(false)
   const { setCompleted, deleteTask } = useTaskActions()
   const pendingSave = task.id.startsWith('temp-') // optimistic, not on the server yet
+  // One delete per row, however many clicks land before it re-renders.
+  const deleting = useRef(false)
+  const onDelete = () => {
+    if (deleting.current) return
+    deleting.current = true
+    void deleteTask(task).finally(() => {
+      deleting.current = false // back after a refusal: deletable again
+    })
+  }
 
   if (editing) {
     return (
@@ -45,6 +55,12 @@ export const TaskItem = memo(function TaskItem({ task, handle, rowProps }: Props
       {...rowProps}
       aria-busy={pendingSave || undefined}
       data-test="task"
+      onClickCapture={(event) => {
+        if (isShiftedClick(task.id, event)) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+      }}
       className={cn(
         'group hover:bg-muted/50 flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors',
         pendingSave && 'opacity-60',
@@ -108,7 +124,7 @@ export const TaskItem = memo(function TaskItem({ task, handle, rowProps }: Props
           size="icon-sm"
           aria-label={`Delete "${task.title}"`}
           disabled={pendingSave}
-          onClick={() => void deleteTask(task)}
+          onClick={onDelete}
         >
           <Trash2Icon />
         </Button>

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { MockLink } from '@apollo/client/testing'
 import { CLIENT_ID } from '@/lib/client-id'
@@ -8,6 +8,7 @@ import {
   CompleteTaskMutation,
   CreateTaskMutation,
   DeleteTaskMutation,
+  ReopenTaskMutation,
   RestoreTaskMutation,
   TaskCountsQuery,
   TaskEventsSubscription,
@@ -435,7 +436,7 @@ describe('task actions', () => {
     )
 
     await waitFor(() => expect(screen.queryByText('Buy milk')).not.toBeInTheDocument())
-    expect(screen.getByText('Walk dog')).toBeInTheDocument()
+    expect(within(screen.getByRole('main')).getByText('Walk dog')).toBeInTheDocument()
   })
 
   it('deletes a task and can undo it', async () => {
@@ -464,6 +465,111 @@ describe('task actions', () => {
     expect(
       await screen.findByRole('checkbox', { name: 'Mark "Buy milk" as completed' }),
     ).toBeInTheDocument()
+  })
+
+  it('ignores a second click that lands on the row which slid into place', async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(2, 2),
+      listMock([task('1', 'Buy milk'), task('2', 'Walk dog')]),
+      {
+        request: { query: DeleteTaskMutation, variables: { id: '1' } },
+        result: payload('DeleteTaskPayload', 'deleteTask', { __typename: 'Task', id: '1' }),
+      },
+      // Mocked so that, were the stray click to act, it would visibly succeed.
+      {
+        request: { query: DeleteTaskMutation, variables: { id: '2' } },
+        result: payload('DeleteTaskPayload', 'deleteTask', { __typename: 'Task', id: '2' }),
+      },
+    ])
+    const spot = { clientX: 300, clientY: 40, detail: 1 }
+
+    // A double-click: the first click deletes "Buy milk", "Walk dog" moves up,
+    // and the second click lands on its Delete button at the same spot.
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete "Buy milk"' }), spot)
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete "Walk dog"' }), {
+      ...spot,
+      detail: 2,
+    })
+
+    // Give a stray (optimistic) delete time to show before checking.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(screen.getByRole('button', { name: 'Delete "Walk dog"' })).toBeInTheDocument()
+  })
+
+  it('still takes a quick second click on the same task, or one aimed elsewhere', async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(2, 2),
+      listMock([task('1', 'Buy milk'), task('2', 'Walk dog')]),
+      {
+        request: { query: CompleteTaskMutation, variables: { id: '1' } },
+        result: payload(
+          'CompleteTaskPayload',
+          'completeTask',
+          task('1', 'Buy milk', { completed: true }),
+        ),
+      },
+      {
+        request: { query: ReopenTaskMutation, variables: { id: '1' } },
+        result: payload('ReopenTaskPayload', 'reopenTask', task('1', 'Buy milk')),
+      },
+      {
+        request: { query: CompleteTaskMutation, variables: { id: '2' } },
+        result: payload(
+          'CompleteTaskPayload',
+          'completeTask',
+          task('2', 'Walk dog', { completed: true }),
+        ),
+      },
+    ])
+    const at = (clientY: number, detail = 1) => ({ clientX: 20, clientY, detail })
+
+    // A mistaken tick, undone at once, as a double-click on the same box.
+    fireEvent.click(
+      await screen.findByRole('checkbox', { name: 'Mark "Buy milk" as completed' }),
+      at(40),
+    )
+    fireEvent.click(
+      await screen.findByRole('checkbox', { name: 'Mark "Buy milk" as pending' }),
+      at(40, 2),
+    )
+    expect(
+      await screen.findByRole('checkbox', { name: 'Mark "Buy milk" as completed' }),
+    ).toBeInTheDocument()
+
+    // Straight on to the next task, somewhere else on screen.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Mark "Walk dog" as completed' }), at(110))
+    expect(
+      await screen.findByRole('checkbox', { name: 'Mark "Walk dog" as pending' }),
+    ).toBeInTheDocument()
+  })
+
+  it('deletes once however many clicks land before the row goes', async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(2, 2),
+      listMock([task('1', 'Buy milk'), task('2', 'Walk dog')]),
+      {
+        request: { query: DeleteTaskMutation, variables: { id: '1' } },
+        result: payload('DeleteTaskPayload', 'deleteTask', { __typename: 'Task', id: '1' }),
+      },
+    ])
+
+    const del = await screen.findByRole('button', { name: 'Delete "Buy milk"' })
+    // Toasts from earlier tests can linger: count only the new ones.
+    const failures = () => screen.queryAllByText(/Couldn't delete/).length
+    const failuresBefore = failures()
+    for (let i = 0; i < 3; i++) fireEvent.click(del, { detail: 1 })
+
+    await waitFor(() =>
+      expect(within(screen.getByRole('main')).queryByText('Buy milk')).not.toBeInTheDocument(),
+    )
+    // Only one delete is mocked: a second request would fail and say so.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(failures()).toBe(failuresBefore)
+    expect(within(screen.getByRole('main')).getByText('Walk dog')).toBeInTheDocument()
   })
 
   it('edits a task inline and cancels with Escape', async () => {
