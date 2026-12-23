@@ -26,6 +26,8 @@ describe("accessibility", () => {
       cy.findByRole("textbox", { name: "New task title" }).type(
         "Write report{enter}",
       );
+      // New tasks can't be ticked until the server has saved them.
+      cy.get("[data-test=task][aria-busy]").should("not.exist");
       cy.findByRole("checkbox", {
         name: 'Mark "Buy milk" as completed',
       }).click();

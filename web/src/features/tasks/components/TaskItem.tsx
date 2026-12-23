@@ -1,11 +1,12 @@
 import { CalendarIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { memo, useRef, useState, type MouseEvent } from 'react'
+import { memo, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
 import { dueLabel } from '../dates'
+import { isShiftedClick } from '../shiftedClick'
 import { PRIORITY_LABELS } from '../taskSchema'
 import { useTaskActions, type Task } from '../useTaskActions'
 import { TaskEditor } from './TaskEditor'
@@ -16,19 +17,6 @@ const PRIORITY_STYLES = {
     'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300',
   LOW: 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400',
 } as const
-
-// A row can vanish on the first click (deleted, or completed in the Pending
-// view). The next row then slides up under the pointer, and the second
-// click of a double-click would delete or complete *that* task. Browsers
-// number the clicks of a multi-click in `detail`, by position and time,
-// whatever element they land on: drop every click after the first.
-// Keyboard activation has detail 0, so it is never affected.
-function dropRepeatClicks(event: MouseEvent) {
-  if (event.detail > 1) {
-    event.preventDefault()
-    event.stopPropagation()
-  }
-}
 
 // Memoized: Apollo keeps unchanged task objects referentially stable, so a
 // change to one task re-renders only that row.
@@ -67,7 +55,12 @@ export const TaskItem = memo(function TaskItem({ task, handle, rowProps }: Props
       {...rowProps}
       aria-busy={pendingSave || undefined}
       data-test="task"
-      onClickCapture={dropRepeatClicks}
+      onClickCapture={(event) => {
+        if (isShiftedClick(task.id, event)) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+      }}
       className={cn(
         'group hover:bg-muted/50 flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors',
         pendingSave && 'opacity-60',
