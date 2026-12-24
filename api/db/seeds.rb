@@ -3,13 +3,25 @@
 # SEED_DEMO is set (a public demo deploy), never by accident.
 return if Rails.env.production? && ENV["SEED_DEMO"].blank?
 
-demo = User.find_or_create_by!(email_address: "demo@example.com") do |user|
-  user.password = user.password_confirmation = "password123"
+demo = User.find_or_initialize_by(email_address: "demo@example.com")
+# The demo account is shared (its password is public): every seed puts it
+# back as it started, tour included. The Docker entrypoint seeds on every
+# container start (SEED_DEMO), so on a free host that sleeps, every wake-up
+# gives reviewers a clean demo and the welcome tour again. Deliberate.
+# The published password is set every time too, so nobody who registered
+# the address first (or changed the password) can keep the demo locked.
+# Locking the user serializes this with task creates (Task locks it too),
+# so a visitor adding a task mid-reset can't break it.
+demo.transaction do
+  demo.password = demo.password_confirmation = "password123"
+  demo.save!
+  demo.lock!
+  demo.sessions.delete_all # visitors start over too
+  demo.tasks.delete_all
+  demo.statuses.destroy_all # transitions go with them
+  Status.create_defaults_for!(demo)
+  demo.update!(onboarded_at: nil, sort_mode: :newest)
 end
-# Reviewers should meet the welcome tour: it resets on every seed, and the
-# Docker entrypoint seeds on every container start (SEED_DEMO), so on a
-# free host that sleeps, every wake-up shows it again. Deliberate.
-demo.update!(onboarded_at: nil)
 
 if demo.tasks.none?
   today = Date.current

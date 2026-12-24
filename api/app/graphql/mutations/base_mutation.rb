@@ -37,14 +37,14 @@ module Mutations
       end
     end
 
-    def throttle!(key, limit:, period:)
+    def throttle!(key, limit:, period:, message: "Too many attempts, try again later")
       RateLimiter.hit!("#{self.class.graphql_name}:#{key}", limit: limit, period: period)
     rescue RateLimiter::Exceeded
-      rate_limited!
+      rate_limited!(message)
     end
 
-    def rate_limited!
-      raise GraphQL::ExecutionError.new("Too many attempts, try again later", extensions: { code: "RATE_LIMITED" })
+    def rate_limited!(message = "Too many attempts, try again later")
+      raise GraphQL::ExecutionError.new(message, extensions: { code: "RATE_LIMITED" })
     end
 
     def remote_ip = context[:request].remote_ip
