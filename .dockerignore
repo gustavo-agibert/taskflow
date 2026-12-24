@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/.env*
+api/config/master.key
+api/log/*
+api/tmp/*
+api/storage/*
+api/coverage
+api/spa
+web/dist
+web/coverage
+e2e
+docs

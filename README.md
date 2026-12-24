@@ -66,6 +66,35 @@ Current numbers:
 
 CI runs the same three suites; see `.circleci/config.yml`.
 
+## Deploying
+
+The app deploys as **one Docker image** (`Dockerfile`): Rails serves the GraphQL API, Action Cable and the built React app from one origin, so the session cookie stays first-party and needs no CORS setup.
+
+### Render (free)
+
+`render.yaml` is a Render Blueprint for a web service, Postgres and Key Value (Redis), all on the free plan.
+
+1. In the Render dashboard, choose **New → Blueprint** and connect this repository.
+2. Apply it. Render creates the three services and generates `SECRET_KEY_BASE`.
+3. Open the web service's `onrender.com` URL and sign in as `demo@example.com` / `password123`. `SEED_DEMO` adds this account; remove the variable to skip it.
+
+On every start, the container migrates the database, loads Solid Queue's tables on a new database, and adds the demo account. The recurring cleanup jobs run inside the web process (`SOLID_QUEUE_IN_PUMA`), since the free plan has no background workers.
+
+**Free-plan limits:**
+- **Sleeping:** the web service sleeps after about 15 idle minutes, so the next visit takes up to a minute to wake it. Open tabs reconnect for live updates on their own.
+- **Database expiry:** the free Postgres expires 30 days after creation, with a grace period to upgrade it (data kept) before it is deleted. To start over on the free plan, create a new database and point the web service's `DATABASE_URL` at it. The next start sets it up and adds the demo account.
+- **Redis:** the free Key Value instance keeps nothing across restarts. It holds only the cache (rate-limit counters) and live-update messages, so nothing is lost that matters.
+
+Optional: set `SENTRY_DSN` on the service for error reporting.
+
+### Anywhere else
+
+Build with `docker build -t taskflow .`, then run it with these environment variables:
+- `DATABASE_URL`
+- `REDIS_CACHE_URL` and `REDIS_CABLE_URL` (they can be the same)
+- `SECRET_KEY_BASE`
+- `APP_ORIGINS`, the public URL, for Action Cable's origin check (on Render, the service URL is used automatically)
+
 ## Repository layout
 
 ```

@@ -1,6 +1,7 @@
 # Demo data: `bin/rails db:seed`. Idempotent, so it can run repeatedly.
-# Sign in with demo@example.com / password123.
-return if Rails.env.production?
+# Sign in with demo@example.com / password123. In production only when
+# SEED_DEMO is set (a public demo deploy), never by accident.
+return if Rails.env.production? && ENV["SEED_DEMO"].blank?
 
 demo = User.find_or_create_by!(email_address: "demo@example.com") do |user|
   user.password = user.password_confirmation = "password123"

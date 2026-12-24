@@ -1,0 +1,31 @@
+require "test_helper"
+
+class SpaControllerTest < ActionDispatch::IntegrationTest
+  teardown { SpaController.index = Rails.root.join("spa/index.html") }
+
+  test "page routes get the React app, uncached, when the image has it" do
+    Dir.mktmpdir do |dir|
+      SpaController.index = Pathname(dir).join("index.html")
+      SpaController.index.write("<!doctype html><div id=root></div>")
+
+      [ "/", "/tasks", "/sign-in" ].each do |path|
+        get path, headers: { "Accept" => "text/html" }
+        assert_response :success, path
+        assert_includes response.body, "id=root"
+        assert_equal "no-cache", response.headers["Cache-Control"]
+      end
+    end
+  end
+
+  test "without a built page (development), it's a 404" do
+    SpaController.index = Pathname("/nonexistent/index.html")
+    get "/tasks", headers: { "Accept" => "text/html" }
+    assert_response :not_found
+  end
+
+  test "the health check isn't swallowed by the page route" do
+    get "/up", headers: { "Accept" => "text/html" }
+    assert_response :success
+    assert_not_includes response.body, "id=root"
+  end
+end

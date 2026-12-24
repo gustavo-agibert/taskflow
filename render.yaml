@@ -1,0 +1,55 @@
+# Render Blueprint: the web service, Postgres and Key Value (Redis), all on
+# the free plan. New > Blueprint in the Render dashboard, pick this repo.
+# Free limits: the web service sleeps after ~15 min idle (the next visit
+# wakes it in under a minute), and the free Postgres expires 30 days after
+# creation (see README, "Deploying").
+services:
+  - type: web
+    name: taskflow
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /up
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: taskflow-db
+          property: connectionString
+      # One free Key Value instance per workspace: the cache (rate limits)
+      # and Action Cable share it; the cable channel prefix keeps them apart.
+      - key: REDIS_CACHE_URL
+        fromService:
+          type: keyvalue
+          name: taskflow-redis
+          property: connectionString
+      - key: REDIS_CABLE_URL
+        fromService:
+          type: keyvalue
+          name: taskflow-redis
+          property: connectionString
+      - key: SECRET_KEY_BASE
+        generateValue: true
+      # Runs the recurring cleanup jobs inside the web process: free plans
+      # have no background workers.
+      - key: SOLID_QUEUE_IN_PUMA
+        value: "1"
+      # Adds demo@example.com / password123 for reviewers.
+      - key: SEED_DEMO
+        value: "1"
+      # Optional error reporting; set in the dashboard if wanted.
+      - key: SENTRY_DSN
+        sync: false
+
+  - type: keyvalue
+    name: taskflow-redis
+    plan: free
+    ipAllowList: [] # reachable only from this workspace's services
+    maxmemoryPolicy: allkeys-lru
+
+databases:
+  - name: taskflow-db
+    plan: free
+    databaseName: taskflow
+    user: taskflow
+    ipAllowList: []

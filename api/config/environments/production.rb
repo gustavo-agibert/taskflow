@@ -96,5 +96,7 @@ Rails.application.configure do
   # WebSocket hijacking). APP_ORIGINS is a comma-separated list, e.g.
   # "https://tasks.example.com". Left empty, every socket is refused: live
   # sync stops but the app still works over HTTP (fails closed).
-  config.action_cable.allowed_request_origins = ENV.fetch("APP_ORIGINS", "").split(",").map(&:strip)
+  # Render sets RENDER_EXTERNAL_URL to the service's public address.
+  config.action_cable.allowed_request_origins =
+    ENV.fetch("APP_ORIGINS") { ENV.fetch("RENDER_EXTERNAL_URL", "") }.split(",").map(&:strip)
 end
