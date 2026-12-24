@@ -50,8 +50,9 @@ const TOUR_STEPS: ReadonlyArray<{ title: string; body: ReactNode; picture: React
     body: (
       <p>
         Every task has a <B>status</B>. You start with To do, In progress and Done. Add your own,
-        like “Review”, give it a color and say whether it counts as <B>open</B> or <B>done</B>. Find
-        them under <B>Manage statuses</B>{' '}
+        like “Review”, give it a color and say whether it counts as <B>open</B> or <B>done</B>. The{' '}
+        <B>starred</B> ones are defaults: new tasks start in the open one, and the checkbox moves
+        tasks to the done one. Find them under <B>Manage statuses</B>{' '}
         <Settings2Icon aria-hidden className="inline size-[13px] align-[-2px]" /> beside the
         filters.
       </p>

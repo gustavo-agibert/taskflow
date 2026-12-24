@@ -82,7 +82,9 @@ export const TaskItem = memo(function TaskItem({
     </p>
   )
   const description = task.description && (
-    <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">{task.description}</p>
+    <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs whitespace-pre-line">
+      {task.description}
+    </p>
   )
   const statusMenu = status && (
     <StatusMenu

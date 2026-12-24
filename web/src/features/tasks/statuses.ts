@@ -70,6 +70,20 @@ export function useStatuses(): StatusBook {
 export const canMove = (from: Status | undefined, to: Status | undefined) =>
   !!from && !!to && (from.id === to.id || from.nextStatuses.some((next) => next.id === to.id))
 
+// What dropping a card on a column does: nothing (no column, or its own),
+// a move, or a refusal, with the message to show for it.
+export type Drop =
+  { kind: 'none' } | { kind: 'move'; target: Status } | { kind: 'refused'; message: string }
+
+export function dropOutcome(current: Status | undefined, target: Status | undefined): Drop {
+  if (!target || target.id === current?.id) return { kind: 'none' }
+  if (canMove(current, target)) return { kind: 'move', target }
+  return {
+    kind: 'refused',
+    message: `A task in ${current?.name ?? 'this status'} can't move to ${target.name}.`,
+  }
+}
+
 // Where the checkbox would take a task in `current`: the default done
 // status, or back to the default open one. Undefined when that move isn't
 // allowed, and then the checkbox is hidden.

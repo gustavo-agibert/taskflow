@@ -139,6 +139,12 @@ describe('sign up', () => {
     expect(await screen.findByText('Account created. Please sign in.')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/sign-in')
     expect(screen.getByLabelText('Email address')).toHaveValue('ada@example.com')
+
+    // Once they try to sign in, the notice goes (no "created" next to an error).
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() =>
+      expect(screen.queryByText('Account created. Please sign in.')).not.toBeInTheDocument(),
+    )
   })
 })
 
