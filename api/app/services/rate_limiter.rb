@@ -18,14 +18,11 @@ class RateLimiter
     raise Exceeded if count > limit
   end
 
-  # For limits that count only some events (failed sign-ins): check before,
-  # record after. `over?` reads without counting.
-  def self.over?(key, limit:)
-    Rails.cache.read("rate:#{key}", raw: true).to_i >= limit * multiplier
-  end
-
-  def self.record(key, period:)
-    Rails.cache.increment("rate:#{key}", 1, expires_in: period)
+  # Gives back an attempt counted by hit! (a sign-in that succeeded), so
+  # only failures add up. Counting first and refunding after keeps the
+  # limit atomic: concurrent attempts can't all slip in under it.
+  def self.refund(key)
+    Rails.cache.decrement("rate:#{key}", 1)
   end
 
   # Scales every limit at once. 1 everywhere except the e2e environment,

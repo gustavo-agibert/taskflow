@@ -51,6 +51,8 @@ class SessionCookie
     }
   end
 
+  # Signing out keeps known_accounts on purpose: the browser still knows
+  # the account (that's what lets its owner past the per-account limit).
   def terminate
     current_session&.destroy
     @current_session = nil
@@ -61,5 +63,10 @@ class SessionCookie
 
   def known_accounts = Array(@cookies.encrypted[KNOWN])
 
-  def account_digest(email) = OpenSSL::Digest::SHA256.hexdigest(email)[0, 16]
+  # Keyed, so even a leaked (decrypted) list can't be matched against a
+  # dictionary of emails.
+  def account_digest(email)
+    key = Rails.application.key_generator.generate_key("known_accounts", 32)
+    OpenSSL::HMAC.hexdigest("SHA256", key, email)[0, 16]
+  end
 end

@@ -116,9 +116,34 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
   end
 
   test "signing in successfully never counts toward the limits" do
-    12.times { sign_in_as users(:one) }
+    # sign_in_as asserts each one succeeds: the 11th+ would be rate limited
+    # if successes counted.
+    13.times { sign_in_as users(:one) }
+  end
 
-    sign_in_as users(:one) # would be the 13th attempt from this IP for this account
+  test "parallel wrong guesses can't get past the limit" do
+    results = Queue.new
+    15.times.map do
+      Thread.new do
+        session = open_session
+        session.post "/graphql", params: { query: SIGN_IN, variables: { email: "x@example.com", password: "wrong-pass" } }, as: :json
+        results << session.response.parsed_body.dig("errors", 0, "extensions", "code")
+      end
+    end.each(&:join)
+
+    codes = Array.new(results.size) { results.pop }
+    assert_equal 5, codes.count("RATE_LIMITED"), "only 10 of 15 parallel guesses may reach the password check"
+  end
+
+  test "another account's known_accounts cookie doesn't skip this account's limit" do
+    sign_in_as users(:two) # this browser knows account two, not one
+    graphql("mutation { signOut { errors { message } } }")
+    known = cookies[:known_accounts]
+
+    fail_from_rotating_ips(users(:one).email_address)
+    cookies[:known_accounts] = known
+    body = graphql(SIGN_IN, variables: { email: users(:one).email_address, password: "password" })
+    assert_equal "RATE_LIMITED", body.dig("errors", 0, "extensions", "code")
   end
 
   def fail_from_rotating_ips(email, times: 20)
