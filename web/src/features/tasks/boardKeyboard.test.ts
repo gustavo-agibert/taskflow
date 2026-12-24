@@ -16,7 +16,11 @@ const RECTS = new Map<string, ReturnType<typeof rect>>([
 ])
 
 function context(enabled: string[], cardLeft = 8) {
-  const containers = [...RECTS.keys()].map((id) => ({ id, disabled: !enabled.includes(id) }))
+  const containers = [...RECTS.keys()].map((id) => ({
+    id,
+    disabled: false,
+    data: { current: { allowed: enabled.includes(id) } },
+  }))
   return {
     collisionRect: rect(cardLeft, 288),
     droppableRects: RECTS,

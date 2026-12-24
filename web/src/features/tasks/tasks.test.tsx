@@ -910,9 +910,16 @@ describe('keyboard shortcuts', () => {
     await userEvent.keyboard('?')
     const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })
     expect(within(dialog).getByText('New task')).toBeInTheDocument()
+    // Focus starts on the heading: a Space now must not turn shortcuts off.
+    await waitFor(() =>
+      expect(within(dialog).getByRole('heading', { name: 'Keyboard shortcuts' })).toHaveFocus(),
+    )
+    await userEvent.keyboard(' ')
+    expect(within(dialog).getByRole('checkbox', { name: 'Single-key shortcuts' })).toBeChecked()
 
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Keyboard shortcuts' })).toHaveFocus()
   })
 
   it('stays out of the way while typing', async () => {

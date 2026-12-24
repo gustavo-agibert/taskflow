@@ -188,7 +188,9 @@ export function NewTaskForm() {
           <Textarea
             id="new-task-description"
             aria-label="New task description"
-            placeholder="Add a description… (Ctrl+Enter to add the task)"
+            placeholder={
+              wide ? 'Add a description… (Ctrl+Enter to add the task)' : 'Add a description…'
+            }
             rows={3}
             aria-invalid={descriptionError ? true : undefined}
             aria-describedby={descriptionError ? 'new-task-description-error' : undefined}

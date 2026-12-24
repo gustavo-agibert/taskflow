@@ -235,6 +235,19 @@ describe('managing statuses', () => {
     return dialog
   }
 
+  it('explains what the starred default statuses do', async () => {
+    renderApp('/tasks', [signedIn, countsMock(0), listMock([])])
+    const dialog = await open()
+
+    expect(dialog.getByText(/new tasks start in the default/)).toBeInTheDocument()
+    expect(
+      dialog.getByRole('button', { name: 'To do is the default open status' }),
+    ).toHaveAttribute('title', 'Default open status')
+    expect(
+      dialog.getByRole('button', { name: 'Make In progress the default open status' }),
+    ).toHaveAttribute('title', 'Make default open status')
+  })
+
   it('adds a status', async () => {
     const review = {
       ...defaultStatuses[1],

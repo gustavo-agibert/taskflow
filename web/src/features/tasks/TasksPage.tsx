@@ -38,6 +38,7 @@ function TasksPageContent() {
   // An id that isn't one of the user's statuses (an old link, a status
   // deleted elsewhere) shows everything, once the statuses are known.
   const current = requested && book.loaded && !book.byId.has(requested) ? null : requested
+  const keyboardButton = useRef<HTMLButtonElement>(null)
   const [helpOpen, setHelpOpen] = useState(false)
   const [statusesOpen, setStatusesOpen] = useState(false)
   // The welcome tour opens by itself until the user has seen it once.
@@ -70,6 +71,7 @@ function TasksPageContent() {
       <ShortcutsDialog
         open={helpOpen}
         onOpenChange={setHelpOpen}
+        returnFocus={keyboardButton}
         onTakeTour={() => {
           setHelpOpen(false)
           setTourOpen(true)
@@ -101,6 +103,7 @@ function TasksPageContent() {
             <Button
               variant="ghost"
               size="icon"
+              ref={keyboardButton}
               aria-label="Keyboard shortcuts"
               aria-keyshortcuts="?"
               onClick={() => setHelpOpen(true)}
