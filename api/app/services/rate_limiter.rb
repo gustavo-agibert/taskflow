@@ -18,6 +18,13 @@ class RateLimiter
     raise Exceeded if count > limit
   end
 
+  # Gives back an attempt counted by hit! (a sign-in that succeeded), so
+  # only failures add up. Counting first and refunding after keeps the
+  # limit atomic: concurrent attempts can't all slip in under it.
+  def self.refund(key)
+    Rails.cache.decrement("rate:#{key}", 1)
+  end
+
   # Scales every limit at once. 1 everywhere except the e2e environment,
   # where every Cypress run signs up from the same IP (see e2e.rb).
   def self.multiplier

@@ -40,6 +40,10 @@ module Mutations
     def throttle!(key, limit:, period:)
       RateLimiter.hit!("#{self.class.graphql_name}:#{key}", limit: limit, period: period)
     rescue RateLimiter::Exceeded
+      rate_limited!
+    end
+
+    def rate_limited!
       raise GraphQL::ExecutionError.new("Too many attempts, try again later", extensions: { code: "RATE_LIMITED" })
     end
 
