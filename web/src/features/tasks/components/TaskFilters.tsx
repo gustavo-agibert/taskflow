@@ -1,5 +1,7 @@
 import { useQuery } from '@apollo/client/react'
+import { useRef } from 'react'
 import { Link } from 'react-router'
+import { useScrollStrip } from '@/lib/scroll-strip'
 import { cn } from '@/lib/utils'
 import { TaskCountsQuery } from '../operations'
 import type { StatusBook } from '../statuses'
@@ -7,7 +9,9 @@ import { StatusDot } from './StatusDot'
 
 // One tab per status in the user's order, plus All. Links, not buttons:
 // each filter is a URL. aria-current marks the active one. Scrolls
-// sideways when there are more statuses than fit.
+// sideways when there are more statuses than fit: the edge with more tabs
+// beyond it fades out, and the active tab is kept in view. Touch screens
+// get no scrollbar (they swipe); a mouse keeps a thin one.
 export function TaskFilters({
   current,
   search,
@@ -21,6 +25,9 @@ export function TaskFilters({
   const counts = data && new Map(data.statusCounts.map((c) => [c.statusId, c.count]))
   const total = counts && [...counts.values()].reduce((sum, n) => sum + n, 0)
 
+  const strip = useRef<HTMLElement>(null)
+  const edges = useScrollStrip(strip, '[aria-current=page]', current)
+
   const tabs = [
     { id: null, label: 'All', count: total, status: undefined },
     ...book.statuses.map((status) => ({
@@ -32,7 +39,17 @@ export function TaskFilters({
   ]
 
   return (
-    <nav aria-label="Filter tasks" className="max-w-full min-w-0 overflow-x-auto">
+    <nav
+      ref={strip}
+      aria-label="Filter tasks"
+      data-fade-left={edges.left || undefined}
+      data-fade-right={edges.right || undefined}
+      className={cn(
+        'max-w-full min-w-0 scroll-px-8 overflow-x-auto [scrollbar-width:thin] pointer-coarse:[scrollbar-width:none] pointer-coarse:[&::-webkit-scrollbar]:hidden',
+        '[--l:0px] [--r:0px] data-fade-left:[--l:2rem] data-fade-right:[--r:2rem]',
+        '[mask-image:linear-gradient(to_right,transparent,black_var(--l),black_calc(100%-var(--r)),transparent)]',
+      )}
+    >
       <ul className="bg-muted inline-flex rounded-lg p-1">
         {tabs.map(({ id, label, count, status }) => {
           const params = new URLSearchParams()
