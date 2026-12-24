@@ -14,6 +14,7 @@ import { useTaskActions, type Task } from '../useTaskActions'
 import { PRIORITY_STYLES } from '../priorityStyles'
 import { StatusMenu } from './StatusMenu'
 import { TaskEditor } from './TaskEditor'
+import { LIST_ROW } from '../listRow'
 
 // Memoized: Apollo keeps unchanged task objects referentially stable, so a
 // change to one task re-renders only that row.
@@ -70,11 +71,16 @@ export const TaskItem = memo(function TaskItem({
   ) : (
     <span aria-hidden className="size-4 shrink-0" /> // keeps titles aligned
   )
+  // In the list every row has the same height (see LIST_ROW): the title
+  // and the description get one line each, cut with an ellipsis; the full
+  // text is in the tooltip and the editor.
   const title = (
     <p
+      title={variant === 'list' ? task.title : undefined}
       className={cn(
         'text-sm break-words',
         variant === 'board' && 'leading-snug font-medium',
+        variant === 'list' && 'line-clamp-1 shrink-0',
         task.completed && 'text-muted-foreground line-through',
       )}
     >
@@ -82,7 +88,13 @@ export const TaskItem = memo(function TaskItem({
     </p>
   )
   const description = task.description && (
-    <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs whitespace-pre-line">
+    <p
+      title={variant === 'list' ? task.description : undefined}
+      className={cn(
+        'text-muted-foreground mt-0.5 text-xs whitespace-pre-line',
+        variant === 'list' ? 'line-clamp-1 shrink-0' : 'line-clamp-2',
+      )}
+    >
       {task.description}
     </p>
   )
@@ -104,7 +116,7 @@ export const TaskItem = memo(function TaskItem({
   const due = task.dueOn && (
     <span
       className={cn(
-        'inline-flex items-center gap-1 text-xs',
+        'inline-flex items-center gap-1 text-xs whitespace-nowrap',
         task.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-muted-foreground',
       )}
     >
@@ -188,17 +200,24 @@ export const TaskItem = memo(function TaskItem({
     <li
       {...itemProps}
       className={cn(
-        'group hover:bg-muted/50 flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors',
+        // overflow-hidden on the row, not its details, so focus rings (inside
+        // the padding) aren't cut while nothing spills into the next row. On
+        // touch screens the status menu's enlarged tap area can lose a couple
+        // of pixels at the row's bottom edge; the visible button never does.
+        'group hover:bg-muted/50 flex items-start gap-3 overflow-hidden px-3 py-2.5 transition-colors',
+        LIST_ROW,
         pendingSave && 'opacity-60',
         rowProps?.className,
       )}
     >
       {handle}
       {checkbox}
-      <div className="min-w-0 flex-1">
+      {/* Title and description at the top, status and details at the bottom,
+          so rows without a description keep the same shape. */}
+      <div className="flex h-full min-w-0 flex-1 flex-col">
         {title}
         {description}
-        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+        <div className="mt-auto flex min-w-0 flex-wrap items-center gap-2 pt-1.5">
           {statusMenu}
           {priority}
           {due}

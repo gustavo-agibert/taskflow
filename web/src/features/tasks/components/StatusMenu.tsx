@@ -33,7 +33,15 @@ export function StatusMenu({
   const badge = (
     <>
       <StatusDot status={status} />
-      {status.name}
+      {/* Long custom names are cut (shorter on phones), so a list row's
+          details stay within its fixed height. The full name is in the
+          trigger's label, or the tooltip of the read-only badge. */}
+      <span
+        className="max-w-24 min-w-0 truncate sm:max-w-40"
+        title={next.length === 0 ? status.name : undefined}
+      >
+        {status.name}
+      </span>
     </>
   )
   const className =
@@ -57,7 +65,7 @@ export function StatusMenu({
         className={
           compact
             ? 'touch-hit text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 inline-flex size-7 items-center justify-center rounded-md outline-none focus-visible:ring-2 [&_svg]:size-4'
-            : `${className} touch-hit hover:bg-muted focus-visible:ring-ring/50 outline-none focus-visible:ring-2`
+            : `${className} touch-hit max-w-full min-w-0 hover:bg-muted focus-visible:ring-ring/50 outline-none focus-visible:ring-2`
         }
       >
         {compact ? (

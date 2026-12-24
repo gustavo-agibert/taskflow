@@ -43,7 +43,9 @@ const SortableTask = memo(function SortableTask({ task }: { task: Task }) {
     () => ({
       ref: setNodeRef,
       style: { transform: translate, transition },
-      className: cn(isDragging && 'bg-background relative z-10 shadow-lg'),
+      // Solid while dragged: the row's translucent hover tint would let the
+      // row underneath show through.
+      className: cn(isDragging && 'bg-background hover:bg-background relative z-10 shadow-lg'),
     }),
     [setNodeRef, translate, transition, isDragging],
   )
@@ -129,7 +131,7 @@ export function SortableTaskList({ tasks, onDraggingChange }: Props) {
       }}
     >
       <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-        <ul aria-label="Tasks" className="space-y-1">
+        <ul aria-label="Tasks" className="divide-y border-y">
           {tasks.map((task) => (
             <SortableTask key={task.id} task={task} />
           ))}

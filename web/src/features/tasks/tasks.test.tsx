@@ -14,6 +14,7 @@ import {
   TasksQuery,
   UpdateTaskMutation,
 } from './operations'
+import { LIST_ROW } from './listRow'
 
 const task = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
   __typename: 'Task' as const,
@@ -118,6 +119,25 @@ describe('task list', () => {
     ).toBeChecked()
     expect(await screen.findByRole('link', { name: /To do\s*1/ })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /All\s*2/ })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('gives every row the same height, with the full text in tooltips', async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(2, 0),
+      listMock([
+        task('1', 'A very long title that the row cuts', { description: 'Line one\nLine two' }),
+        task('2', 'No description'),
+      ]),
+    ])
+
+    const long = await screen.findByText('A very long title that the row cuts')
+    expect(long).toHaveAttribute('title', 'A very long title that the row cuts')
+    expect(long).toHaveClass('line-clamp-1')
+    expect(screen.getByText(/Line one/)).toHaveAttribute('title', 'Line one\nLine two')
+    const rows = screen.getAllByRole('listitem').filter((li) => li.dataset.test === 'task')
+    expect(rows).toHaveLength(2)
+    for (const row of rows) expect(row.className).toContain(LIST_ROW)
   })
 
   it('shows an empty state per filter', async () => {

@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { SortMode } from '@/gql/graphql'
 import { friendlyErrorMessage } from '@/lib/errors'
+import { cn } from '@/lib/utils'
+import { LIST_ROW } from '../listRow'
 import { TasksQuery } from '../operations'
 import { useStaleWhileLoading } from '../staleWhileLoading'
 import { SortableTaskList } from './SortableTaskList'
@@ -31,9 +33,9 @@ function EmptyState({ statusName, search }: { statusName?: string; search: strin
 
 function LoadingRows() {
   return (
-    <ul aria-hidden className="space-y-1">
+    <ul aria-hidden className="divide-y border-y">
       {Array.from({ length: 4 }, (_, i) => (
-        <li key={i} className="flex items-start gap-3 px-3 py-2.5">
+        <li key={i} className={cn('flex items-start gap-3 overflow-hidden px-3 py-2.5', LIST_ROW)}>
           <Skeleton className="size-4 rounded-sm" />
           <div className="flex-1 space-y-2">
             <Skeleton className="h-4 w-2/3" />
@@ -149,7 +151,7 @@ export function TaskList({ statusId, statusName, search, sort }: Props) {
           }}
         />
       ) : (
-        <ul aria-label="Tasks" className="space-y-1">
+        <ul aria-label="Tasks" className="divide-y border-y">
           {tasks.map((task) => (
             <TaskItem key={task.id} task={task} />
           ))}
