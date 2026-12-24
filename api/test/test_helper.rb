@@ -27,6 +27,20 @@ module ActiveSupport
 
     # Rate-limit counters live in the cache; start every test from zero.
     setup { Rails.cache.clear }
+
+    # Every SQL statement the block runs, writes included (Prosopite only
+    # watches SELECTs). Schema lookups and transaction bookkeeping aren't
+    # counted. `matching` narrows it to statements about some tables.
+    def count_queries(matching: nil, &block)
+      queries = 0
+      counter = lambda do |*, payload|
+        sql = payload[:sql]
+        next if payload[:name] == "SCHEMA" || sql.start_with?("SAVEPOINT", "RELEASE", "BEGIN", "COMMIT")
+        queries += 1 if matching.nil? || sql.match?(matching)
+      end
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record", &block)
+      queries
+    end
   end
 end
 
