@@ -29,9 +29,17 @@ type Props = {
   handle?: ReactNode
   // Props from dnd-kit for the row (ref, transform style, drag state).
   rowProps?: React.LiHTMLAttributes<HTMLLIElement> & { ref?: React.Ref<HTMLLIElement> }
+  // 'board': a compact card for a narrow column (the handle sits top-right,
+  // the actions share the footer row so the title gets the full width).
+  variant?: 'list' | 'board'
 }
 
-export const TaskItem = memo(function TaskItem({ task, handle, rowProps }: Props) {
+export const TaskItem = memo(function TaskItem({
+  task,
+  handle,
+  rowProps,
+  variant = 'list',
+}: Props) {
   const { editing, open: startEditing, close: stopEditing } = useEditing(task.id)
   const { changeStatus, deleteTask } = useTaskActions()
   const book = useStatuses()
@@ -57,17 +65,132 @@ export const TaskItem = memo(function TaskItem({ task, handle, rowProps }: Props
     )
   }
 
+  const checkbox = toggleTarget ? (
+    <Checkbox
+      checked={task.completed}
+      disabled={pendingSave}
+      onCheckedChange={() => void changeStatus(task, toggleTarget)}
+      aria-label={`Move "${task.title}" to ${toggleTarget.name}`}
+      className="mt-0.5"
+    />
+  ) : (
+    <span aria-hidden className="size-4 shrink-0" /> // keeps titles aligned
+  )
+  const title = (
+    <p
+      className={cn(
+        'text-sm break-words',
+        variant === 'board' && 'leading-snug font-medium',
+        task.completed && 'text-muted-foreground line-through',
+      )}
+    >
+      {task.title}
+    </p>
+  )
+  const description = task.description && (
+    <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">{task.description}</p>
+  )
+  const statusMenu = status && (
+    <StatusMenu
+      compact={variant === 'board'}
+      task={task}
+      status={status}
+      book={book}
+      disabled={pendingSave}
+      onMove={(target) => void changeStatus(task, target)}
+    />
+  )
+  const priority = (
+    <Badge variant="outline" className={PRIORITY_STYLES[task.priority]}>
+      {PRIORITY_LABELS[task.priority]}
+    </Badge>
+  )
+  const due = task.dueOn && (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 text-xs',
+        task.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-muted-foreground',
+      )}
+    >
+      <CalendarIcon aria-hidden className="size-3" />
+      <time dateTime={task.dueOn}>{dueLabel(task.dueOn)}</time>
+    </span>
+  )
+  const actions = (className?: string, extra?: ReactNode) => (
+    // Always visible on touch screens; revealed on hover/focus on desktop.
+    <div
+      className={cn(
+        'flex gap-1 transition-opacity focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100',
+        className,
+      )}
+    >
+      {extra}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Edit "${task.title}"`}
+        disabled={pendingSave}
+        onClick={startEditing}
+      >
+        <PencilIcon />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Delete "${task.title}"`}
+        disabled={pendingSave}
+        onClick={onDelete}
+      >
+        <Trash2Icon />
+      </Button>
+    </div>
+  )
+  const itemProps = {
+    ...rowProps,
+    'aria-busy': pendingSave || undefined,
+    'data-test': 'task',
+    onClickCapture: (event: React.MouseEvent) => {
+      if (isShiftedClick(task.id, event)) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    },
+  }
+
+  if (variant === 'board') {
+    return (
+      <li
+        {...itemProps}
+        className={cn(
+          'group bg-background hover:border-foreground/20 rounded-lg border p-3 shadow-xs transition-colors',
+          pendingSave && 'opacity-60',
+          rowProps?.className,
+        )}
+      >
+        <div className="flex items-start gap-2.5">
+          {checkbox}
+          <div className="min-w-0 flex-1">
+            {title}
+            {description}
+          </div>
+          {handle}
+        </div>
+        {/* Priority and due date wrap among themselves; the actions keep
+            their place on the right (no row of their own when hidden). */}
+        <div className="mt-2.5 flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+            {priority}
+            {due}
+          </div>
+          {actions('-my-1 -mr-1.5 shrink-0 gap-0', statusMenu)}
+        </div>
+      </li>
+    )
+  }
+
   return (
     <li
-      {...rowProps}
-      aria-busy={pendingSave || undefined}
-      data-test="task"
-      onClickCapture={(event) => {
-        if (isShiftedClick(task.id, event)) {
-          event.preventDefault()
-          event.stopPropagation()
-        }
-      }}
+      {...itemProps}
       className={cn(
         'group hover:bg-muted/50 flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors',
         pendingSave && 'opacity-60',
@@ -75,78 +198,17 @@ export const TaskItem = memo(function TaskItem({ task, handle, rowProps }: Props
       )}
     >
       {handle}
-      {toggleTarget ? (
-        <Checkbox
-          checked={task.completed}
-          disabled={pendingSave}
-          onCheckedChange={() => void changeStatus(task, toggleTarget)}
-          aria-label={`Move "${task.title}" to ${toggleTarget.name}`}
-          className="mt-0.5"
-        />
-      ) : (
-        <span aria-hidden className="size-4 shrink-0" /> // keeps titles aligned
-      )}
+      {checkbox}
       <div className="min-w-0 flex-1">
-        <p
-          className={cn(
-            'text-sm break-words',
-            task.completed && 'text-muted-foreground line-through',
-          )}
-        >
-          {task.title}
-        </p>
-        {task.description && (
-          <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">{task.description}</p>
-        )}
+        {title}
+        {description}
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
-          {status && (
-            <StatusMenu
-              task={task}
-              status={status}
-              book={book}
-              disabled={pendingSave}
-              onMove={(target) => void changeStatus(task, target)}
-            />
-          )}
-          <Badge variant="outline" className={PRIORITY_STYLES[task.priority]}>
-            {PRIORITY_LABELS[task.priority]}
-          </Badge>
-          {task.dueOn && (
-            <span
-              className={cn(
-                'inline-flex items-center gap-1 text-xs',
-                task.overdue
-                  ? 'font-medium text-red-600 dark:text-red-400'
-                  : 'text-muted-foreground',
-              )}
-            >
-              <CalendarIcon aria-hidden className="size-3" />
-              <time dateTime={task.dueOn}>{dueLabel(task.dueOn)}</time>
-            </span>
-          )}
+          {statusMenu}
+          {priority}
+          {due}
         </div>
       </div>
-      {/* Always visible on touch screens; revealed on hover/focus on desktop. */}
-      <div className="flex gap-1 transition-opacity focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Edit "${task.title}"`}
-          disabled={pendingSave}
-          onClick={startEditing}
-        >
-          <PencilIcon />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Delete "${task.title}"`}
-          disabled={pendingSave}
-          onClick={onDelete}
-        >
-          <Trash2Icon />
-        </Button>
-      </div>
+      {actions()}
     </li>
   )
 })
