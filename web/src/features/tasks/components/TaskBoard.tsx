@@ -169,11 +169,18 @@ function BoardColumn({ status, search, sort }: { status: Status; search: string;
         >
           <ChevronsLeftRightIcon />
         </Button>
-        <div className="mt-3 flex flex-col items-center gap-2 text-sm font-medium [writing-mode:vertical-rl]">
+        {/* Only the name runs vertically: writing-mode on the whole stack
+            would turn its column sideways and push the dot and count out. */}
+        <div className="mt-3 flex flex-col items-center gap-2 text-sm font-medium">
           <StatusDot status={status} />
-          <span>{status.name}</span>
+          <span className="[writing-mode:vertical-rl]">{status.name}</span>
           {count !== undefined && (
-            <span className="text-muted-foreground tabular-nums">{count}</span>
+            <span
+              className="text-muted-foreground text-xs tabular-nums"
+              data-test={`column-count-${status.name}`}
+            >
+              {count}
+            </span>
           )}
         </div>
       </section>

@@ -17,6 +17,20 @@ describe("board", () => {
   it("moves a card with the keyboard, and keeps it there", () => {
     column("To do").findByText("Ship it");
     column("Done").findByRole("button", { name: "Expand Done" }); // collapsed
+    // Its dot, name and count stay inside the narrow bar.
+    column("Done").then(([bar]) => {
+      const outer = bar.getBoundingClientRect();
+      for (const child of bar.querySelectorAll("*")) {
+        const box = child.getBoundingClientRect();
+        if (box.width === 0) continue;
+        expect(box.left, child.textContent ?? "").to.be.at.least(
+          outer.left - 0.5,
+        );
+        expect(box.right, child.textContent ?? "").to.be.at.most(
+          outer.right + 0.5,
+        );
+      }
+    });
 
     column("To do")
       .findByRole("button", { name: 'Move "Ship it" to another column' })
