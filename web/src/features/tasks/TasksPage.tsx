@@ -55,12 +55,8 @@ function TasksPageContent() {
       <ShortcutsDialog open={helpOpen} onOpenChange={setHelpOpen} />
       <ManageStatusesDialog open={statusesOpen} onOpenChange={setStatusesOpen} book={book} />
       <header className="border-b">
-        <div
-          className={cn(
-            'mx-auto flex items-center justify-between gap-3 px-4 py-3',
-            board ? 'max-w-7xl' : 'max-w-3xl',
-          )}
-        >
+        {/* One fixed width for both views, so the header does not jump on List/Board switch. */}
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
           <span className="font-semibold tracking-tight">TaskFlow</span>
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <LiveIndicator />
