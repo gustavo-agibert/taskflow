@@ -46,11 +46,15 @@ module Tasks
 
         ids.insert(index + 1, @task.id)
         positions = rows.map(&:last)
-        positions = (0...ids.size).to_a if positions.uniq.size != positions.size
-
         to = ids.index(@task.id)
         window = [ from, to ].min..[ from, to ].max
-        write(ids[window].zip(positions[window]), rows.to_h)
+        if positions.uniq.size != positions.size
+          # Legacy duplicates: renumber the whole list (still one UPDATE), or
+          # rows outside the window could keep colliding values.
+          positions = (0...ids.size).to_a
+          window = 0..(ids.size - 1)
+        end
+        write(ids[window].zip(positions[window]), positions_under_lock: rows.to_h)
       end
     end
 
@@ -59,14 +63,18 @@ module Tasks
     # Writes the rows whose position actually changes, in one statement:
     # position = CASE id WHEN … THEN … END (positions aren't unique, so the
     # rows can swap values in a single UPDATE).
-    def write(assignments, current)
-      changed = assignments.reject { |id, position| current[id] == position }
+    # positions_under_lock: id => position as read after taking the lock, so
+    # only real changes are written. Never pass positions read earlier.
+    def write(assignments, positions_under_lock:)
+      changed = assignments.reject { |id, position| positions_under_lock[id] == position }
       return [] if changed.empty?
 
       table = Task.arel_table
       positions = changed.reduce(Arel::Nodes::Case.new(table[:id])) do |node, (id, position)|
         node.when(id).then(position)
       end
+      # The WHERE lists exactly the ids in the CASE: no row falls through to
+      # NULL (position is NOT NULL).
       Task.where(id: changed.map(&:first)).update_all(position: positions, updated_at: Time.current)
       Task.where(id: changed.map(&:first)).ordered_by(:manual).to_a
     end
