@@ -55,12 +55,9 @@ function TasksPageContent() {
       <ShortcutsDialog open={helpOpen} onOpenChange={setHelpOpen} />
       <ManageStatusesDialog open={statusesOpen} onOpenChange={setStatusesOpen} book={book} />
       <header className="border-b">
-        <div
-          className={cn(
-            'mx-auto flex items-center justify-between gap-3 px-4 py-3',
-            board ? 'max-w-7xl' : 'max-w-3xl',
-          )}
-        >
+        {/* One fixed width (max-w-7xl) for the header and the page, in both views,
+            so switching between List and Board never changes any width. */}
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
           <span className="font-semibold tracking-tight">TaskFlow</span>
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <LiveIndicator />
@@ -84,7 +81,7 @@ function TasksPageContent() {
           </div>
         </div>
       </header>
-      <main className={cn('mx-auto space-y-6 px-4 py-8', board ? 'max-w-7xl' : 'max-w-3xl')}>
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-8">
         <div className="flex items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">Tasks</h1>
           <div
