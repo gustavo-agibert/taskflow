@@ -23,6 +23,7 @@ import type { SortMode } from '@/gql/graphql'
 import { friendlyErrorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import { isCollapsed, setCollapsed, useCollapsed } from '../boardColumns'
+import { useStaleWhileLoading } from '../staleWhileLoading'
 import { columnKeyboard, type ColumnChoice, dropTarget } from '../boardKeyboard'
 import { TaskCountsQuery, TasksQuery } from '../operations'
 import { canMove, type Status, useStatuses } from '../statuses'
@@ -272,10 +273,20 @@ const ColumnTasks = memo(function ColumnTasks({
   search: string
   sort: SortMode
 }) {
-  const { data, error, networkStatus, fetchMore, refetch } = useQuery(TasksQuery, {
-    variables: { statusId: status.id, search: search || null, sort, first: PAGE_SIZE },
+  const variables = { statusId: status.id, search: search || null, sort, first: PAGE_SIZE }
+  const {
+    data: fresh,
+    error,
+    networkStatus,
+    fetchMore,
+    refetch,
+  } = useQuery(TasksQuery, {
+    variables,
     notifyOnNetworkStatusChange: true,
   })
+  // A new search keeps the column's cards (dimmed, inert) until it loads,
+  // so columns don't collapse to skeletons and the board doesn't jump.
+  const { data, stale } = useStaleWhileLoading(fresh, error, variables)
   const connection = data?.tasks
   const tasks = connection?.edges?.flatMap((edge) => (edge?.node ? [edge.node] : [])) ?? []
   const loadingMore = networkStatus === NetworkStatus.fetchMore
@@ -299,7 +310,11 @@ const ColumnTasks = memo(function ColumnTasks({
   }
 
   return (
-    <div className="flex min-h-24 flex-col gap-1 px-1.5 pb-2">
+    <div
+      aria-busy={stale || undefined}
+      inert={stale}
+      className={cn('flex min-h-24 flex-col gap-1 px-1.5 pb-2', stale && 'opacity-60')}
+    >
       {tasks.length === 0 ? (
         <p className="text-muted-foreground px-2 py-6 text-center text-sm">
           {search ? 'No matches' : 'Nothing here'}
@@ -311,7 +326,7 @@ const ColumnTasks = memo(function ColumnTasks({
           ))}
         </ul>
       )}
-      {connection.pageInfo.hasNextPage && (
+      {connection.pageInfo.hasNextPage && !stale && (
         <Button
           variant="ghost"
           size="sm"

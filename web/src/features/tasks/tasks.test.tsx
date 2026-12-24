@@ -112,7 +112,10 @@ describe('task list', () => {
     expect(await screen.findByText('Buy milk')).toBeInTheDocument()
     expect(screen.getByText('High')).toBeInTheDocument()
     expect(screen.getByText(/^Overdue since/)).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Move "Write report" to To do' })).toBeChecked()
+    // The checkbox needs the statuses, which may land after the list.
+    expect(
+      await screen.findByRole('checkbox', { name: 'Move "Write report" to To do' }),
+    ).toBeChecked()
     expect(await screen.findByRole('link', { name: /To do\s*1/ })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /All\s*2/ })).toHaveAttribute('aria-current', 'page')
   })
@@ -156,6 +159,40 @@ describe('task list', () => {
       expect.stringContaining('Second'),
     ])
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
+  })
+
+  it('keeps infinite scroll working after a list was shown stale', async () => {
+    // Record what the sentinel's observer watches (jsdom has none).
+    const watched: Element[] = []
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe = (node: Element) => watched.push(node)
+        disconnect = () => {}
+      },
+    )
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(2, 2),
+      listMock([task('1', 'First')], { hasNextPage: true, endCursor: 'c-1' }),
+      {
+        ...listMock([task('1', 'First')], {
+          status: 'PENDING',
+          hasNextPage: true,
+          endCursor: 'c-1',
+        }),
+        delay: 100,
+      },
+    ])
+    await screen.findByText('First')
+    await userEvent.click(await screen.findByRole('link', { name: /To do/ }))
+    await waitFor(() => expect(screen.getByText('First').closest('[aria-busy]')).toBeNull())
+
+    // Same hasNextPage and cursor as before, but the sentinel is a new node:
+    // it must be the one being watched.
+    const sentinel = screen.getByRole('button', { name: 'Load more' }).parentElement!
+    expect(watched.at(-1)).toBe(sentinel)
+    vi.unstubAllGlobals()
   })
 
   it('searches after the user stops typing, via the URL', async () => {
@@ -649,7 +686,9 @@ describe('task actions', () => {
 
     expect(await screen.findAllByRole('form', { name: /^Edit/ })).toHaveLength(1)
     expect(screen.getByRole('form', { name: 'Edit "Walk dog"' })).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Move "Buy milk" to Done' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('checkbox', { name: 'Move "Buy milk" to Done' }),
+    ).toBeInTheDocument()
 
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('form', { name: /^Edit/ })).not.toBeInTheDocument()
