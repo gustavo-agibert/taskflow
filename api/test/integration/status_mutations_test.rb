@@ -214,8 +214,9 @@ class StatusMutationsTest < ActionDispatch::IntegrationTest
     ids = Array.new(Status::MAX_PER_USER + 1) { gid(statuses(:one_doing)) }
     %w[setStatusTransitions reorderStatuses].each do |name|
       args = name == "reorderStatuses" ? "ids: $ids" : %(id: "#{gid(statuses(:one_todo))}", toStatusIds: $ids)
-      body = graphql("mutation($ids: [ID!]!) { #{name}(#{args}) { errors { message } } }", variables: { ids: ids })
-      assert_match(/too long|at most/i, body.dig("errors", 0, "message").to_s, name)
+      body = graphql("mutation($ids: [ID!]!) { #{name}(#{args}) { errors { path message } } }", variables: { ids: ids })
+      assert_nil body["errors"], name # data, not a top-level error
+      assert_equal "At most #{Status::MAX_PER_USER} statuses", body.dig("data", name, "errors", 0, "message"), name
     end
   end
 

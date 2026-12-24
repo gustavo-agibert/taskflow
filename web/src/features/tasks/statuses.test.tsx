@@ -272,6 +272,26 @@ describe('managing statuses', () => {
     expect(await screen.findByRole('link', { name: /Review/ })).toBeInTheDocument()
   })
 
+  it('stops offering Add status at the limit', async () => {
+    const many = Array.from({ length: 20 }, (_, i) =>
+      i < 3
+        ? defaultStatuses[i]
+        : {
+            ...defaultStatuses[1],
+            id: `S-${i}`,
+            name: `Extra ${i}`,
+            position: i,
+            isDefault: false,
+          },
+    )
+    renderApp('/tasks', [signedIn, countsMock(0), listMock([]), statusesMock(many)])
+    const dialog = await open()
+
+    await userEvent.type(dialog.getByRole('textbox', { name: 'New status name' }), 'One more')
+    expect(dialog.getByRole('button', { name: 'Add status' })).toBeDisabled()
+    expect(dialog.getByText(/the most statuses allowed \(20\)/)).toBeInTheDocument()
+  })
+
   it("can't delete a default status, and asks where an emptied status's tasks go", async () => {
     renderApp('/tasks', [
       signedIn,

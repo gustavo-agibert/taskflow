@@ -55,6 +55,9 @@ class Status < ApplicationRecord
 
   private
 
+  # Count-then-insert: safe because status mutations hold the user lock
+  # (StatusMutation#locked). Anything creating statuses outside it must
+  # take that lock too.
   def within_limit
     return unless user && user.statuses.count >= MAX_PER_USER
 

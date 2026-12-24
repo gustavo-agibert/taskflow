@@ -1,4 +1,7 @@
 # An allowed move between two of a user's statuses, one way.
+# Note: SetStatusTransitions (and CreateStatus) write these with insert_all,
+# which skips validations and callbacks; keep their rules enforceable there
+# (and in the DB), not only here.
 class StatusTransition < ApplicationRecord
   belongs_to :from_status, class_name: "Status", inverse_of: :outgoing_transitions
   belongs_to :to_status, class_name: "Status"

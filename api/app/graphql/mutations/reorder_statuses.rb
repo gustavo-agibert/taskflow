@@ -3,11 +3,11 @@
 module Mutations
   # Sets the order of the statuses (filter tabs and board columns).
   class ReorderStatuses < StatusMutation
-    argument :ids, [ ID ], required: true, description: "Every one of the user's statuses, in the new order.",
-                           validates: { length: { maximum: Status::MAX_PER_USER } }
+    argument :ids, [ ID ], required: true, description: "Every one of the user's statuses, in the new order."
 
     def resolve(ids:)
       locked do
+        too_many!("ids") if ids.size > Status::MAX_PER_USER
         raw = ids.map { TaskflowSchema.decode_id(_1, "Status") }
         current = current_user.statuses.pluck(:id).map(&:to_s)
         unless raw.none?(&:nil?) && raw.sort == current.sort

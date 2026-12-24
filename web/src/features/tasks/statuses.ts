@@ -21,6 +21,9 @@ export const STATUS_DOT: Record<StatusColor, string> = {
   PINK: 'bg-pink-500',
 }
 
+// Mirrors the API's Status::MAX_PER_USER.
+export const MAX_STATUSES = 20
+
 export const STATUS_COLORS = Object.keys(STATUS_DOT) as StatusColor[]
 
 export const colorLabel = (color: StatusColor) => color.charAt(0) + color.slice(1).toLowerCase()

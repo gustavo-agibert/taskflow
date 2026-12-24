@@ -148,6 +148,10 @@ type Mutation {
     The status the transitions start from.
     """
     id: ID!
+
+    """
+    At most 20 (the most statuses a user can have).
+    """
     toStatusIds: [ID!]!
   ): SetStatusTransitionsPayload
   signIn(emailAddress: String!, password: String!): SignInPayload
