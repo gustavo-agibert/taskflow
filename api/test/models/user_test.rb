@@ -15,8 +15,9 @@ class UserTest < ActiveSupport::TestCase
     assert_includes user.errors[:password], "is too common. Choose one that's harder to guess"
   end
 
-  test "lets the public demo account keep its published password" do
+  test "lets the public demo account keep its published password, and only that one" do
     assert build(email_address: "demo@example.com", password: "password123", password_confirmation: "password123").valid?
+    assert_not build(email_address: "demo@example.com", password: "qwertyuiop", password_confirmation: "qwertyuiop").valid?
   end
 
   test "downcases and strips email_address" do

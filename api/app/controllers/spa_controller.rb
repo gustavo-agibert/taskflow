@@ -31,11 +31,22 @@ class SpaController < ActionController::API
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data:",
       "font-src 'self'",
-      "connect-src 'self' #{request.ssl? ? "wss" : "ws"}://#{request.host_with_port} https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io",
+      "connect-src 'self' #{request.ssl? ? "wss" : "ws"}://#{request.host_with_port} #{sentry_hosts.join(" ")}",
       "object-src 'none'",
       "base-uri 'none'",
       "form-action 'self'",
       "frame-ancestors 'none'"
     ].join("; ")
+  end
+
+  SENTRY_INGEST = %w[https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io].freeze
+
+  # sentry.io's regional ingest hosts, plus the host of a configured DSN
+  # (self-hosted Sentry, say), so the page can report to it.
+  def sentry_hosts
+    dsn = ENV["SENTRY_DSN"].presence && URI.parse(ENV["SENTRY_DSN"])
+    dsn&.host ? SENTRY_INGEST | [ "#{dsn.scheme}://#{dsn.host}#{":#{dsn.port}" unless dsn.port == dsn.default_port}" ] : SENTRY_INGEST
+  rescue URI::InvalidURIError
+    SENTRY_INGEST
   end
 end
