@@ -1,4 +1,4 @@
-import { ChevronDownIcon } from 'lucide-react'
+import { ArrowRightLeftIcon, ChevronDownIcon } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,12 +19,15 @@ export function StatusMenu({
   book,
   disabled,
   onMove,
+  compact,
 }: {
   task: Task
   status: Status
   book: StatusBook
   disabled?: boolean
   onMove: (status: Status) => void
+  // An icon button (on the board, the column already names the status).
+  compact?: boolean
 }) {
   const next = book.statuses.filter((s) => status.nextStatuses.some((n) => n.id === s.id))
   const badge = (
@@ -36,6 +39,7 @@ export function StatusMenu({
   const className =
     'inline-flex h-5 items-center gap-1.5 rounded-md border px-2 text-xs font-medium'
 
+  if (next.length === 0 && compact) return null
   if (next.length === 0) {
     return (
       <span className={className} data-test="task-status">
@@ -50,10 +54,20 @@ export function StatusMenu({
         disabled={disabled}
         aria-label={`Status of "${task.title}": ${status.name}. Change status`}
         data-test="task-status"
-        className={`${className} hover:bg-muted focus-visible:ring-ring/50 outline-none focus-visible:ring-2`}
+        className={
+          compact
+            ? 'text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 inline-flex size-7 items-center justify-center rounded-md outline-none focus-visible:ring-2 [&_svg]:size-4'
+            : `${className} hover:bg-muted focus-visible:ring-ring/50 outline-none focus-visible:ring-2`
+        }
       >
-        {badge}
-        <ChevronDownIcon aria-hidden className="size-3" />
+        {compact ? (
+          <ArrowRightLeftIcon aria-hidden />
+        ) : (
+          <>
+            {badge}
+            <ChevronDownIcon aria-hidden className="size-3" />
+          </>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-auto">
         <DropdownMenuGroup>

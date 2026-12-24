@@ -355,7 +355,7 @@ const BoardCard = memo(function BoardCard({ task }: { task: Task }) {
   const rowProps = useMemo(
     () => ({
       ref: setNodeRef,
-      className: cn('bg-background border shadow-xs', isDragging && 'opacity-40'),
+      className: cn(isDragging && 'opacity-40'),
     }),
     [setNodeRef, isDragging],
   )
@@ -368,7 +368,7 @@ const BoardCard = memo(function BoardCard({ task }: { task: Task }) {
         {...listeners}
         aria-label={`Move "${task.title}" to another column`}
         data-drag-handle={task.id}
-        className="text-muted-foreground hover:text-foreground -my-1 -ml-2 inline-flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded active:cursor-grabbing"
+        className="text-muted-foreground/60 hover:text-foreground hover:bg-muted -mt-1 -mr-1.5 inline-flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded active:cursor-grabbing"
       >
         <GripVerticalIcon className="size-4" />
       </button>
@@ -376,5 +376,5 @@ const BoardCard = memo(function BoardCard({ task }: { task: Task }) {
     [setActivatorNodeRef, attributes, listeners, task.title],
   )
 
-  return <TaskItem task={task} rowProps={rowProps} handle={handle} />
+  return <TaskItem task={task} rowProps={rowProps} handle={handle} variant="board" />
 })
