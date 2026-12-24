@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
+import { toast } from 'sonner'
 import userEvent from '@testing-library/user-event'
 import type { MockLink } from '@apollo/client/testing'
 import { renderApp } from '@/test/render'
@@ -247,6 +248,43 @@ describe('managing statuses', () => {
 
     await userEvent.selectOptions(select, DOING)
     await waitFor(() => expect(select).toHaveValue(DOING))
+  })
+
+  it('goes back to the saved starting status when the server refuses the change', async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(0),
+      listMock([]),
+      {
+        request: { query: UpdateStatusMutation, variables: { id: DOING, isDefault: true } },
+        error: new Error('Failed to fetch'),
+      },
+    ])
+    const dialog = await open()
+    const select = dialog.getByRole('combobox', { name: 'New tasks start in' })
+
+    await userEvent.selectOptions(select, DOING)
+    expect(await screen.findByText(/Failed to fetch|Couldn't|connection/i)).toBeInTheDocument()
+    await waitFor(() => expect(select).toHaveValue(TODO))
+    expect(select).toBeEnabled() // Don't leave the toast for later tests, which check for none.
+    act(() => void toast.dismiss())
+    await waitFor(() => expect(screen.queryByText(/Couldn't save/)).toBeNull())
+  })
+
+  it('keeps the starting status and the only done status', async () => {
+    renderApp('/tasks', [signedIn, countsMock(0), listMock([])])
+    const dialog = await open()
+
+    expect(dialog.getByRole('combobox', { name: 'Kind of Done' })).toBeDisabled()
+    expect(dialog.getByRole('combobox', { name: 'Kind of Done' })).toHaveAttribute(
+      'title',
+      'Keep at least one done status, so tasks can be finished',
+    )
+    expect(
+      dialog.getByRole('button', { name: "Done is your only done status and can't be deleted" }),
+    ).toBeDisabled()
+    expect(dialog.getByRole('combobox', { name: 'Kind of To do' })).toBeDisabled()
+    expect(dialog.getByRole('combobox', { name: 'Kind of In progress' })).toBeEnabled()
   })
 
   it('adds a status', async () => {

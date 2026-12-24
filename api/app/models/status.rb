@@ -5,6 +5,7 @@
 # Invariants, kept by the status mutations (Mutations::StatusMutation) under
 # a lock on the user:
 # - exactly one default, an open status: where new tasks start;
+# - at least one done status, so tasks can always be finished;
 # - a task only moves along an allowed transition (StatusTransition).
 class Status < ApplicationRecord
   COLORS = %w[slate gray red orange amber yellow green teal blue indigo violet pink].freeze
@@ -70,6 +71,10 @@ class Status < ApplicationRecord
       StatusTransition.create!(from_status: by_name.fetch(from), to_status: by_name.fetch(to))
     end
   end
+
+  LAST_DONE = "Keep at least one done status, so tasks can be finished"
+
+  def last_done? = kind_done? && user.statuses.kind_done.count == 1
 
   def allows_transition_to?(other)
     other == self || outgoing_transitions.exists?(to_status_id: other.id)

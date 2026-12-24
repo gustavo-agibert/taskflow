@@ -14,7 +14,7 @@ export type TaskListChange =
   // A new or restored task, which the API puts at the top of these sorts.
   | { kind: 'added'; ref: Reference; statusId: string; topOf: ReadonlyArray<SortMode> }
   | { kind: 'removed'; id: string }
-  // Moved to another status (the checkbox, the status menu, the board).
+  // Moved to another status (the status menu, the board).
   | { kind: 'statusChanged'; id: string; statusId: string }
   // Fields that can change a task's place in a sorted or searched list.
   | { kind: 'edited'; id: string }

@@ -211,12 +211,22 @@ class StatusMutationsTest < ActionDispatch::IntegrationTest
     assert_equal({ scope: users(:one) }, options)
   end
 
-  test "the default status can't be deleted, but done statuses can" do
+  test "the default status can't be deleted, nor the last done one" do
     result = mutate("deleteStatus", { id: "ID!" }, { id: gid(statuses(:one_todo)) })
     assert_equal "New tasks start here: choose another starting status first", result["errors"].first["message"]
 
-    result = mutate("deleteStatus", { id: "ID!", moveTasksTo: "ID" }, { id: gid(statuses(:one_done)), moveTasksTo: gid(statuses(:one_todo)) })
-    assert_empty result["errors"]
+    move = { id: gid(statuses(:one_done)), moveTasksTo: gid(statuses(:one_todo)) }
+    result = mutate("deleteStatus", { id: "ID!", moveTasksTo: "ID" }, move)
+    assert_equal Status::LAST_DONE, result["errors"].first["message"]
+
+    mutate("createStatus", { name: "String!", kind: "StatusKind" }, { name: "Archived", kind: "DONE" })
+    assert_empty mutate("deleteStatus", { id: "ID!", moveTasksTo: "ID" }, move)["errors"]
+  end
+
+  test "the last done status can't become open" do
+    result = mutate("updateStatus", { id: "ID!", kind: "StatusKind" }, { id: gid(statuses(:one_done)), kind: "OPEN" })
+    assert_equal [ "kind" ], result["errors"].first["path"]
+    assert statuses(:one_done).reload.kind_done?
   end
 
   test "an empty status is deleted without asking" do

@@ -5,7 +5,8 @@ module Mutations
   # The default is where new tasks start: always exactly one, and always an
   # open status. Making one the default takes it from the other; the
   # default itself can't be un-defaulted or become done (choose another
-  # starting status first), and a done status can't be the default.
+  # starting status first), and a done status can't be the default. The
+  # last done status can't become open either.
   class UpdateStatus < StatusMutation
     argument :id, ID, required: true
     argument :name, String, required: false
@@ -22,6 +23,7 @@ module Mutations
           refused = [ ("kind" if kind && kind != status.kind), ("isDefault" if is_default == false) ].compact
           throw :failed, failure(refused.first, "New tasks start here: choose another starting status first") if refused.any?
         end
+        throw :failed, failure("kind", Status::LAST_DONE) if kind == "open" && status.last_done?
 
         status.assign_attributes({ name: name, color: color, kind: kind }.compact)
         kind_changed = status.kind_changed?

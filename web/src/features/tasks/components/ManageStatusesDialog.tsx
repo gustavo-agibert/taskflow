@@ -1,6 +1,6 @@
 import { useQuery } from '@apollo/client/react'
 import { ArrowDownIcon, ArrowUpIcon, Trash2Icon } from 'lucide-react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -23,23 +23,42 @@ import { StatusDot } from './StatusDot'
 // Runs a status action and reports a refusal (errors as data) or a
 // failure. `quiet` names an error path the caller handles itself.
 const STARTS_HERE = 'New tasks start here: choose another starting status first'
+const LAST_DONE = 'Keep at least one done status, so tasks can be finished'
+
+// Why a status's kind can't change and it can't be deleted, if so: every
+// user keeps a starting status and at least one done status.
+function lockedReason(status: Status, book: StatusBook) {
+  if (status.isDefault) return STARTS_HERE
+  if (status.kind === 'DONE' && book.statuses.filter((s) => s.kind === 'DONE').length === 1)
+    return LAST_DONE
+  return undefined
+}
 
 // Where new tasks start: any open status, picked by name (replaces the
 // per-kind "default" stars; there is no default done status any more).
+// Shows the choice at once and goes back to the saved one if the server
+// refuses (the toast says why).
 function StartingStatus({ book }: { book: StatusBook }) {
   const { updateStatus } = useStatusActions()
+  const id = useId()
+  const [pending, setPending] = useState<string | null>(null)
   const open = book.statuses.filter((s) => s.kind === 'OPEN')
   return (
     <div data-test="starting-status" className="flex flex-wrap items-center gap-2 text-sm">
-      <label htmlFor="starting-status" className="font-medium">
+      <label htmlFor={id} className="font-medium">
         New tasks start in
       </label>
       <NativeSelect
-        id="starting-status"
-        value={book.defaultStatus?.id ?? ''}
+        id={id}
+        value={pending ?? book.defaultStatus?.id ?? ''}
+        disabled={pending !== null}
         onChange={(e) => {
           const status = book.byId.get(e.target.value)
-          if (status) void attempt(() => updateStatus(status, { isDefault: true }))
+          if (!status) return
+          setPending(status.id)
+          void attempt(() => updateStatus(status, { isDefault: true })).finally(() =>
+            setPending(null),
+          )
         }}
       >
         {open.map((status) => (
@@ -177,8 +196,8 @@ function StatusRows({ book }: { book: StatusBook }) {
               <NativeSelect
                 aria-label={`Kind of ${status.name}`}
                 value={status.kind}
-                disabled={status.isDefault}
-                title={status.isDefault ? STARTS_HERE : undefined}
+                disabled={!!lockedReason(status, book)}
+                title={lockedReason(status, book)}
                 onChange={(e) => changeKind(status, e.target.value as StatusKind)}
               >
                 {KINDS.map(({ value, label }) => (
@@ -243,9 +262,12 @@ function DeleteStatus({
   // Still valid if statuses changed meanwhile (e.g. in another tab).
   const target = others.some((s) => s.id === chosen) ? chosen : (others[0]?.id ?? '')
 
+  const locked = lockedReason(status, book)
   const label = status.isDefault
     ? `${status.name} is where new tasks start and can't be deleted`
-    : `Delete ${status.name}`
+    : locked
+      ? `${status.name} is your only done status and can't be deleted`
+      : `Delete ${status.name}`
 
   if (!asking) {
     return (
@@ -253,8 +275,8 @@ function DeleteStatus({
         variant="ghost"
         size="icon-sm"
         aria-label={label}
-        title={status.isDefault ? STARTS_HERE : undefined}
-        disabled={status.isDefault}
+        title={locked}
+        disabled={!!locked}
         onClick={() => {
           if (count > 0) return setAsking(true)
           void attempt(() => deleteStatus(status), { quiet: 'moveTasksTo' }).then(

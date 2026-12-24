@@ -71,6 +71,9 @@ export const TaskItem = memo(function TaskItem({
       )}
     >
       {task.title}
+      {/* The strike-through is visual only; a custom done status's name
+          ("Shipped") needn't say the task is finished. */}
+      {task.completed && <span className="sr-only"> (completed)</span>}
     </p>
   )
   const description = task.description && (

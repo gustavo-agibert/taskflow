@@ -124,6 +124,8 @@ describe('task list', () => {
     // A finished task: struck through, in its done status (the status menu
     // needs the statuses, which may land after the list).
     expect(screen.getByText('Write report')).toHaveClass('line-through')
+    // Not only struck through: screen readers hear it's finished.
+    expect(screen.getByText('Write report')).toHaveTextContent('Write report (completed)')
     expect(
       await screen.findByRole('button', { name: /^Status of "Write report": Done/ }),
     ).toBeInTheDocument()

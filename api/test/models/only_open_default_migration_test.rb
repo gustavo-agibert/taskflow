@@ -17,4 +17,12 @@ class OnlyOpenDefaultMigrationTest < ActiveSupport::TestCase
     assert statuses(:one_todo).reload.default?
     assert_raises(ActiveRecord::StatementInvalid) { statuses(:one_done).update_columns(default: true) }
   end
+
+  test "up gives a user without a starting status their first open one" do
+    migrate(:down)
+    statuses(:one_todo).update_columns(default: false)
+
+    migrate(:up)
+    assert statuses(:one_todo).reload.default?
+  end
 end

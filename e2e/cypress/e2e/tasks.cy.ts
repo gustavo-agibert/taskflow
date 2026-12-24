@@ -45,7 +45,9 @@ describe("tasks", () => {
     titles().should("have.length", 1).and("have.text", "Write report");
 
     cy.findByRole("link", { name: /Done/ }).click();
-    titles().should("have.length", 1).and("have.text", "Buy oat milk");
+    titles()
+      .should("have.length", 1)
+      .and("have.text", "Buy oat milk (completed)"); // the hidden "(completed)" is for screen readers
 
     cy.findByRole("link", { name: /All/ }).click();
     cy.findByRole("searchbox", { name: "Search tasks" }).type("report");
