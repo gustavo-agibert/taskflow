@@ -45,11 +45,29 @@ class TaskMutationsTest < ActionDispatch::IntegrationTest
     assert_empty run_mutation("createTask", { title: "String!" }, { title: "Fits now" })["errors"]
   end
 
+  test "restoreTask can't take an account past the cap" do
+    user = users(:one)
+    deleted = user.tasks.kept.first
+    deleted.update_columns(discarded_at: Time.current)
+    now = Time.current
+    Task.insert_all((Task::MAX_PER_USER - user.tasks.kept.count).times.map do |i|
+      { user_id: user.id, status_id: user.default_status(:open).id, title: "Filler #{i}", position: 1000 + i, priority: 1, created_at: now, updated_at: now }
+    end)
+
+    result = run_mutation("restoreTask", { id: "ID!" }, { id: gid(deleted) })
+    assert_nil result["task"]
+    assert_equal Task::CAP_MESSAGE, result["errors"].first["message"]
+    assert deleted.reload.discarded_at, "stays deleted"
+  end
+
   test "createTask is rate limited per account" do
-    Mutations::CreateTask::CREATES_PER_HOUR.times { |i| run_mutation("createTask", { title: "String!" }, { title: "T#{i}" }) }
+    assert_empty run_mutation("createTask", { title: "String!" }, { title: "First" })["errors"]
+    # The window's counter, as if the rest of the hour's creates had happened.
+    Rails.cache.write("rate:CreateTask:user:#{users(:one).id}", Mutations::CreateTask::CREATES_PER_HOUR, raw: true, expires_in: 1.hour)
 
     body = run_mutation("createTask", { title: "String!" }, { title: "One more" })
     assert_equal "RATE_LIMITED", body.dig("errors", 0, "extensions", "code")
+    assert_match(/a lot of tasks/, body.dig("errors", 0, "message"))
   end
 
   test "updateTask changes only the given fields and clears explicit nulls" do

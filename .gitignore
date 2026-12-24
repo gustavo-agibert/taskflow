@@ -12,6 +12,7 @@
 
 # Logs & temp
 *.log
+*.log.[0-9]*
 tmp/
 coverage/
 

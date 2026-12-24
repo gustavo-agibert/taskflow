@@ -12,7 +12,8 @@ module Mutations
     CREATES_PER_HOUR = 200
 
     def resolve(**attributes)
-      throttle!("user:#{current_user.id}", limit: CREATES_PER_HOUR, period: 1.hour)
+      throttle!("user:#{current_user.id}", limit: CREATES_PER_HOUR, period: 1.hour,
+                message: "You've added a lot of tasks in the last hour. Try again later.")
       saved(current_user.tasks.new(attributes.slice(:title, :description, :priority, :due_on).compact), event: :created)
     end
   end

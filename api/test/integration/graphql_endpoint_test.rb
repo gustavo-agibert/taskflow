@@ -61,7 +61,12 @@ class GraphqlEndpointTest < ActionDispatch::IntegrationTest
     sign_in_as users(:one)
     ids = [ gid(tasks(:report)), gid(statuses(:one_todo)), gid(statuses(:one_done)), gid(users(:one)) ]
 
-    body = graphql("query($ids: [ID!]!) { nodes(ids: $ids) { id } }", variables: { ids: ids })
+    tables = []
+    count = ->(*, payload) { tables << payload[:sql][/FROM "(tasks|statuses)"/, 1] }
+    body = ActiveSupport::Notifications.subscribed(count, "sql.active_record") do
+      graphql("query($ids: [ID!]!) { nodes(ids: $ids) { id } }", variables: { ids: ids })
+    end
     assert_equal ids, body.dig("data", "nodes").map { _1["id"] }
+    assert_equal({ "tasks" => 1, "statuses" => 1 }, tables.compact.tally)
   end
 end

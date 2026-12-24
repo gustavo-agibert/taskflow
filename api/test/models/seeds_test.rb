@@ -26,4 +26,13 @@ class SeedsTest < ActiveSupport::TestCase
     assert demo.sorted_by_newest?
     assert StatusTransition.where(from_status: demo.statuses).count.positive?
   end
+
+  test "seeding takes the demo address back with its published password and signs visitors out" do
+    squatter = User.create!(email_address: "demo@example.com", password: "squatters-pass", password_confirmation: "squatters-pass")
+    squatter.sessions.create!
+
+    Rails.application.load_seed
+    assert User.authenticate_by(email_address: "demo@example.com", password: "password123")
+    assert_empty squatter.reload.sessions
+  end
 end
