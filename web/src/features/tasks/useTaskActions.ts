@@ -81,9 +81,12 @@ export function useTaskActions() {
           const message = data?.changeTaskStatus?.errors[0]?.message
           // Rules can change in another tab: say where they're set.
           if (message)
-            toast.error(`Couldn't move the task. ${message}.`, {
-              description: 'Allowed moves are set in Manage statuses.',
-            })
+            toast.error(
+              `Couldn't move the task. ${/[.!?]$/.test(message) ? message : `${message}.`}`,
+              {
+                description: 'Allowed moves are set in Manage statuses.',
+              },
+            )
         })
         .catch(fail('move the task'))
     },

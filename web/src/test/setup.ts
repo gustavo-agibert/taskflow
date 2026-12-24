@@ -4,9 +4,10 @@ import { resetEditing } from '@/features/tasks/editing'
 import { resetShiftedClick } from '@/features/tasks/shiftedClick'
 
 // jsdom has no matchMedia; the theme code asks it for the OS preference.
+// Width queries match a desktop screen, so tests see the wide layouts.
 window.matchMedia ??= (query: string) =>
   ({
-    matches: false,
+    matches: query.includes('min-width'),
     media: query,
     onchange: null,
     addEventListener: () => {},

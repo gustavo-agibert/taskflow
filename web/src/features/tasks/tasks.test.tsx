@@ -388,6 +388,40 @@ describe('task actions', () => {
     expect(screen.getByRole('checkbox', { name: 'Move "Buy milk" to Done' })).not.toBeChecked()
   })
 
+  it('says where moves are set when the server refuses one', async () => {
+    renderApp(`/tasks?status=${TODO}`, [
+      signedIn,
+      countsMock(1, 1),
+      listMock([task('1', 'Buy milk')], { status: 'PENDING' }),
+      {
+        request: { query: ChangeTaskStatusMutation, variables: { id: '1', statusId: DONE } },
+        result: {
+          data: {
+            changeTaskStatus: {
+              __typename: 'ChangeTaskStatusPayload',
+              task: null,
+              errors: [
+                {
+                  __typename: 'UserError',
+                  path: ['statusId'],
+                  message: "Can't move from To do to Done.",
+                },
+              ],
+            },
+          },
+        },
+      },
+    ])
+
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Move "Buy milk" to Done' }))
+
+    // One full stop, not two, when the message has its own.
+    expect(
+      await screen.findByText("Couldn't move the task. Can't move from To do to Done."),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Allowed moves are set in Manage statuses.')).toBeInTheDocument()
+  })
+
   it('says so when the next page fails to load', async () => {
     renderApp('/tasks', [
       signedIn,
@@ -480,6 +514,98 @@ describe('task actions', () => {
       'aria-expanded',
       'false',
     )
+  })
+
+  it('clears a validation message once focus leaves the form, not while it stays', async () => {
+    renderApp('/tasks', [signedIn, countsMock(0, 0), listMock([])])
+    await screen.findByText('No tasks yet')
+    const form = screen.getByRole('form', { name: 'New task' })
+    const title = within(form).getByRole('textbox', { name: 'New task title' })
+
+    await userEvent.type(title, '{enter}')
+    expect(await within(form).findByText('Give the task a title')).toBeInTheDocument()
+    // Inside the form (Details, the fields): the message stays.
+    await userEvent.click(within(form).getByRole('button', { name: 'Details' }))
+    await userEvent.click(within(form).getByRole('combobox', { name: 'Priority' }))
+    expect(within(form).getByText('Give the task a title')).toBeInTheDocument()
+
+    // Focus elsewhere on the page: it goes.
+    await userEvent.click(screen.getByRole('button', { name: 'Board' }))
+    await waitFor(() => expect(within(form).queryByText('Give the task a title')).toBeNull())
+  })
+
+  it('clears a validation message on Escape in the title', async () => {
+    renderApp('/tasks', [signedIn, countsMock(0, 0), listMock([])])
+    await screen.findByText('No tasks yet')
+    const form = screen.getByRole('form', { name: 'New task' })
+
+    await userEvent.type(within(form).getByRole('textbox', { name: 'New task title' }), '{enter}')
+    expect(await within(form).findByText('Give the task a title')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+
+    expect(within(form).queryByText('Give the task a title')).toBeNull()
+  })
+
+  describe('on a phone', () => {
+    beforeEach(() => {
+      // A narrow screen: width queries don't match.
+      vi.spyOn(window, 'matchMedia').mockImplementation(
+        (query) =>
+          ({
+            matches: false,
+            media: query,
+            onchange: null,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+            addListener: () => {},
+            removeListener: () => {},
+            dispatchEvent: () => false,
+          }) as MediaQueryList,
+      )
+    })
+    afterEach(() => vi.restoreAllMocks())
+
+    it('tabs in the order shown: title, Add, Details, then the fields', async () => {
+      renderApp('/tasks', [signedIn, countsMock(0, 0), listMock([])])
+      await screen.findByText('No tasks yet')
+      const form = screen.getByRole('form', { name: 'New task' })
+      const tabbable = () =>
+        [...form.querySelectorAll<HTMLElement>('input, select, textarea, button')].map(
+          (el) => el.getAttribute('aria-label') ?? el.textContent?.trim(),
+        )
+
+      // The fields wait under Details; Add keeps its name with only an icon.
+      expect(tabbable()).toEqual(['New task title', 'Add', 'Details'])
+      await userEvent.click(within(form).getByRole('button', { name: 'Details' }))
+      expect(tabbable()).toEqual([
+        'New task title',
+        'Add',
+        'Details',
+        'Priority',
+        'Due date',
+        'New task description',
+      ])
+      expect(within(form).getByRole('button', { name: 'Details' })).toHaveAttribute(
+        'aria-controls',
+        'new-task-details',
+      )
+    })
+
+    it('shows what is set under Details while they are closed', async () => {
+      renderApp('/tasks', [signedIn, countsMock(0, 0), listMock([])])
+      await screen.findByText('No tasks yet')
+      const form = screen.getByRole('form', { name: 'New task' })
+      const details = within(form).getByRole('button', { name: 'Details' })
+
+      await userEvent.click(details)
+      await userEvent.selectOptions(
+        within(form).getByRole('combobox', { name: 'Priority' }),
+        'HIGH',
+      )
+      await userEvent.click(details)
+
+      expect(within(form).getByText('High priority')).toBeInTheDocument()
+    })
   })
 
   it("keeps the text and shows the API's validation error", async () => {

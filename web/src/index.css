@@ -6,10 +6,15 @@
 @custom-variant dark (&:is(.dark *));
 
 /* On touch screens, an invisible hit area of at least 44px around small
-   controls (WCAG 2.5.5 / platform guidance), without changing the layout. */
+   controls (WCAG 2.5.5 / platform guidance), without changing the layout.
+   It takes the element's ::after, so don't add after: classes to one.
+   An element already positioned (absolute, fixed, sticky) keeps that: it
+   is a containing block either way. */
 @utility touch-hit {
   @media (pointer: coarse) {
-    position: relative;
+    &:not(.absolute, .fixed, .sticky) {
+      position: relative;
+    }
     &::after {
       content: '';
       position: absolute;
@@ -18,6 +23,25 @@
       width: max(100%, 44px);
       height: max(100%, 44px);
       transform: translate(-50%, -50%);
+    }
+  }
+}
+
+/* Taller only: for a control with close neighbours on its sides (a drag
+   handle beside a checkbox), so their hit areas don't overlap and steal
+   each other's taps. */
+@utility touch-hit-y {
+  @media (pointer: coarse) {
+    &:not(.absolute, .fixed, .sticky) {
+      position: relative;
+    }
+    &::after {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      top: 50%;
+      height: max(100%, 44px);
+      transform: translateY(-50%);
     }
   }
 }
