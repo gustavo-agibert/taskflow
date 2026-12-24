@@ -48,6 +48,10 @@ class StatusMutationsTest < ActionDispatch::IntegrationTest
     assert_equal [ { "title" => "Book dentist appointment", "status" => { "name" => "Done" } } ], nodes
 
     assert_empty graphql(query, variables: { statusId: gid(statuses(:two_todo)) }).dig("data", "tasks", "nodes")
+    # An unknown or malformed id lists nothing too, rather than every task.
+    [ gid(tasks(:groceries)), "garbage" ].each do |id|
+      assert_empty graphql(query, variables: { statusId: id }).dig("data", "tasks", "nodes"), id
+    end
   end
 
   test "a page of tasks loads the next statuses of all its statuses in one query" do

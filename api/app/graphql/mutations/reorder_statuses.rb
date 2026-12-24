@@ -13,7 +13,9 @@ module Mutations
           throw :failed, failure("ids", "List every status exactly once")
         end
 
-        # One UPDATE: position = CASE id WHEN … THEN … END, built with Arel.
+        # One UPDATE, built with Arel so no SQL string is assembled:
+        #   UPDATE statuses SET position = CASE statuses.id WHEN 7 THEN 0 WHEN 3 THEN 1 … END
+        #   WHERE statuses.user_id = …
         order = raw.each_with_index.reduce(Arel::Nodes::Case.new(Status.arel_table[:id])) do |node, (id, position)|
           node.when(Integer(id)).then(position)
         end

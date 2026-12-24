@@ -6,6 +6,7 @@ module Mutations
   # (completing twice keeps the first completion time) and the client needs
   # no status id. Fails, as data, when that transition is not allowed.
   class CompleteTask < TaskMutation
+    description "Moves the task to the user's default done status (no-op if it is already done)."
     argument :id, ID, required: true
 
     def resolve(id:)
