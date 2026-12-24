@@ -47,8 +47,9 @@ export function ShortcutsDialog({
                 {keys.map((key) =>
                   // A range ("2 – 9"): the dash is text, not a key.
                   key === '–' ? (
-                    <span key={key} aria-label="to" className="text-muted-foreground px-1">
-                      –
+                    <span key={key} className="text-muted-foreground px-1">
+                      <span aria-hidden>–</span>
+                      <span className="sr-only">to</span>
                     </span>
                   ) : (
                     <Kbd key={key}>{key}</Kbd>
