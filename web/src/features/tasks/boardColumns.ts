@@ -17,17 +17,19 @@ function read(): Record<string, boolean> {
 
 let snapshot = read()
 
+// One storage listener for every column, added with the first subscriber.
+function onStorage(event: StorageEvent) {
+  if (event.key !== KEY && event.key !== null) return
+  snapshot = read()
+  listeners.forEach((notify) => notify())
+}
+
 function subscribe(notify: () => void) {
-  const onStorage = (event: StorageEvent) => {
-    if (event.key !== KEY && event.key !== null) return
-    snapshot = read()
-    notify()
-  }
+  if (listeners.size === 0) window.addEventListener('storage', onStorage)
   listeners.add(notify)
-  window.addEventListener('storage', onStorage)
   return () => {
     listeners.delete(notify)
-    window.removeEventListener('storage', onStorage)
+    if (listeners.size === 0) window.removeEventListener('storage', onStorage)
   }
 }
 
@@ -45,6 +47,8 @@ export function useCollapsed(statusId: string, done: boolean) {
   const saved = useSyncExternalStore(subscribe, () => snapshot[statusId])
   return saved ?? done
 }
+
+export const isCollapsed = (statusId: string, done: boolean) => snapshot[statusId] ?? done
 
 // For tests.
 export function resetCollapsed() {

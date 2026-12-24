@@ -87,7 +87,12 @@ function TasksPageContent() {
       <main className={cn('mx-auto space-y-6 px-4 py-8', board ? 'max-w-7xl' : 'max-w-3xl')}>
         <div className="flex items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">Tasks</h1>
-          <div role="group" aria-label="View" className="bg-muted inline-flex rounded-lg p-1">
+          <div
+            role="group"
+            aria-label="View"
+            aria-keyshortcuts="b"
+            className="bg-muted inline-flex rounded-lg p-1"
+          >
             {(
               [
                 ['list', 'List', ListIcon],
@@ -99,7 +104,6 @@ function TasksPageContent() {
                 variant="ghost"
                 size="sm"
                 aria-pressed={view === value}
-                aria-keyshortcuts="b"
                 onClick={() => setView(value)}
                 className={cn(view === value && 'bg-background hover:bg-background shadow-sm')}
               >

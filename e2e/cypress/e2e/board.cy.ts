@@ -56,24 +56,61 @@ describe("board", () => {
   });
 
   it("skips columns a card may not move to", () => {
-    // Done -> In progress is not allowed by default: from Done, right of
-    // nothing and left goes past In progress to To do.
+    // To do -> right twice: In progress, then Done (both allowed).
     column("To do")
       .findByRole("button", { name: 'Move "Ship it" to another column' })
       .focus()
       .type(" ");
-    cy.focused().type("{rightarrow}{rightarrow}"); // past In progress, onto Done
+    cy.focused().type("{rightarrow}{rightarrow}");
     cy.focused().type(" ");
+    // Done is collapsed, so focus goes to its Expand button.
+    cy.focused().should("have.attr", "aria-label", "Expand Done");
     column("Done").findByRole("button", { name: "Expand Done" }).click();
     column("Done").findByText("Ship it");
 
+    // Done -> In progress is not allowed: Left skips it and lands on To do.
     column("Done")
       .findByRole("button", { name: 'Move "Ship it" to another column' })
       .focus()
       .type(" ");
-    cy.focused().type("{leftarrow}"); // In progress is skipped: lands on To do
+    cy.focused().type("{leftarrow}");
     cy.focused().type(" ");
     column("To do").findByText("Ship it");
+    column("In progress").findByText("Nothing here");
+    // Focus followed the card.
+    cy.focused().should(
+      "have.attr",
+      "aria-label",
+      'Move "Ship it" to another column',
+    );
+  });
+
+  it("drops on a collapsed column in the middle, not the wider one after it", () => {
+    cy.findByRole("button", { name: "Manage statuses" }).click();
+    cy.findByRole("dialog", { name: "Statuses" })
+      .findByRole("button", { name: "Move Done up" })
+      .click();
+    cy.findByRole("dialog", { name: "Statuses" })
+      .findAllByRole("textbox", { name: /^Name of/ })
+      .first()
+      .should("have.value", "To do");
+    cy.get("body").type("{esc}");
+    cy.findByRole("region", { name: "Board" })
+      .findAllByRole("region")
+      .should(($columns) =>
+        expect(
+          $columns.toArray().map((c) => c.getAttribute("aria-label")),
+        ).to.deep.equal(["To do", "Done", "In progress"]),
+      );
+
+    column("To do")
+      .findByRole("button", { name: 'Move "Ship it" to another column' })
+      .focus()
+      .type(" ");
+    cy.focused().type("{rightarrow}"); // onto the narrow Done bar
+    cy.focused().type(" ");
+
+    cy.get("[data-test=column-count-Done]").should("have.text", "1");
     column("In progress").findByText("Nothing here");
   });
 });
