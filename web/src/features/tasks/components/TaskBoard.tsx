@@ -368,7 +368,7 @@ const BoardCard = memo(function BoardCard({ task }: { task: Task }) {
         {...listeners}
         aria-label={`Move "${task.title}" to another column`}
         data-drag-handle={task.id}
-        className="text-muted-foreground/60 hover:text-foreground hover:bg-muted -mt-1 -mr-1.5 inline-flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded active:cursor-grabbing"
+        className="touch-hit-y text-muted-foreground/60 hover:text-foreground hover:bg-muted -mt-1 -mr-1.5 inline-flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded active:cursor-grabbing"
       >
         <GripVerticalIcon className="size-4" />
       </button>

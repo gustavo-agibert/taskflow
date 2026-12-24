@@ -1,4 +1,5 @@
-// Custom statuses against the real API: add one, allow a move into it,
+// Custom statuses against the real API: add one (connected to the open
+// statuses), remove its moves out,
 // move a task there with its status menu, then delete it, moving its task.
 describe("statuses", () => {
   beforeEach(() => {
@@ -16,12 +17,20 @@ describe("statuses", () => {
       cy.findByRole("textbox", { name: "New status name" }).type("Review");
       cy.findByRole("button", { name: "Add status" }).click();
       cy.findByRole("textbox", { name: "Name of Review" });
-      cy.findByRole("checkbox", {
-        name: "Allow moving from To do to Review",
-      }).click();
+      // A new open status starts connected both ways to every open status,
+      // and on to the default done.
       cy.findByRole("checkbox", {
         name: "Allow moving from To do to Review",
       }).should("have.attr", "aria-checked", "true");
+      // Take away the moves out of Review, to check a dead end below.
+      for (const to of ["To do", "In progress", "Done"]) {
+        cy.findByRole("checkbox", { name: `Allow moving from Review to ${to}` })
+          .should("have.attr", "aria-checked", "true")
+          .click();
+        cy.findByRole("checkbox", {
+          name: `Allow moving from Review to ${to}`,
+        }).should("have.attr", "aria-checked", "false");
+      }
     });
     cy.get("body").type("{esc}");
 

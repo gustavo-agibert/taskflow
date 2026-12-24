@@ -74,7 +74,28 @@ class StatusMutationsTest < ActionDispatch::IntegrationTest
 
     assert_empty result["errors"]
     assert_equal [ "To do", "In progress", "Done", "Review" ], names(result)
-    assert_equal({ "color" => "VIOLET", "position" => 3, "nextStatuses" => [] }, result["statuses"].last.slice("color", "position", "nextStatuses"))
+    assert_equal({ "color" => "VIOLET", "position" => 3 }, result["statuses"].last.slice("color", "position"))
+  end
+
+  def moves(result) = result["statuses"].to_h { [ _1["name"], _1["nextStatuses"].map { |s| s["name"] } ] }
+
+  test "a new open status connects both ways to the open ones, and on to the default done" do
+    by_name = moves(mutate("createStatus", { name: "String!" }, { name: "Review" }))
+
+    assert_equal [ "To do", "In progress", "Done" ], by_name["Review"]
+    assert_includes by_name["To do"], "Review"
+    assert_includes by_name["In progress"], "Review"
+    assert_not_includes by_name["Done"], "Review"
+    assert tasks(:groceries).move_to(users(:one).statuses.find_by!(name: "Review"))
+  end
+
+  test "a new done status is reached from the open ones and leads back to the default open" do
+    by_name = moves(mutate("createStatus", { name: "String!", kind: "StatusKind" }, { name: "Archived", kind: "DONE" }))
+
+    assert_equal [ "To do" ], by_name["Archived"]
+    assert_includes by_name["To do"], "Archived"
+    assert_includes by_name["In progress"], "Archived"
+    assert_not_includes by_name["Done"], "Archived"
   end
 
   test "createStatus returns validation errors as data" do

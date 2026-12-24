@@ -39,6 +39,27 @@ class Status < ApplicationRecord
   # Every list, count and board column is per status: keep the number sane.
   MAX_PER_USER = 20
 
+  # A status added later starts with the moves the default ones have, so
+  # tasks can reach it and leave it straight away (the dialog can narrow
+  # them):
+  # - open: both ways with every other open status, and on to the default
+  #   done status (so its checkbox works);
+  # - done: in from every open status, and back to the default open one
+  #   (like Done -> To do).
+  # Only at creation: a later kind change keeps whatever moves it has.
+  # One insert; insert_all skips StatusTransition's validations, which hold
+  # by construction (all the user's statuses, never itself, no duplicates).
+  def connect_defaults!
+    open_ids = user.statuses.kind_open.where.not(id: id).pluck(:id)
+    pairs =
+      if kind_open?
+        open_ids.flat_map { [ [ _1, id ], [ id, _1 ] ] } + [ [ id, user.default_status(:done).id ] ]
+      else
+        open_ids.map { [ _1, id ] } + [ [ id, user.default_status(:open).id ] ]
+      end
+    StatusTransition.insert_all(pairs.uniq.map { |from, to| { from_status_id: from, to_status_id: to } })
+  end
+
   # Gives a new user the default statuses and transitions.
   def self.create_defaults_for!(user)
     by_name = DEFAULTS.each_with_index.to_h do |attributes, position|

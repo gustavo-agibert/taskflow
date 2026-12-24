@@ -48,14 +48,18 @@ describe("mobile", () => {
           "have.attr",
           "data-fade-left",
         );
-        cy.findByRole("navigation", { name: "Filter tasks" }).then(([nav]) => {
-          const strip = nav.getBoundingClientRect();
-          const tab = nav
-            .querySelector("[aria-current=page]")!
-            .getBoundingClientRect();
-          expect(tab.left, "left").to.be.at.least(strip.left + 31);
-          expect(tab.right, "right").to.be.at.most(strip.right + 0.5);
-        });
+        // Retried: the strip re-scrolls on the frame after the counts widen
+        // the tabs (ResizeObserver), not in the same render.
+        cy.findByRole("navigation", { name: "Filter tasks" }).should(
+          ([nav]) => {
+            const strip = nav.getBoundingClientRect();
+            const tab = nav
+              .querySelector("[aria-current=page]")!
+              .getBoundingClientRect();
+            expect(tab.left, "left").to.be.at.least(strip.left + 31);
+            expect(tab.right, "right").to.be.at.most(strip.right + 0.5);
+          },
+        );
         noSidewaysScroll();
       });
   });

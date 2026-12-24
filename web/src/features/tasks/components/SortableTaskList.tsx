@@ -58,7 +58,7 @@ const SortableTask = memo(function SortableTask({ task }: { task: Task }) {
         aria-label={`Reorder "${task.title}"`}
         // 28px target (WCAG 2.5.8 asks for at least 24px); the negative
         // margin keeps the icon where it was.
-        className="text-muted-foreground hover:text-foreground -my-1 -ml-2 inline-flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded active:cursor-grabbing"
+        className="touch-hit-y text-muted-foreground hover:text-foreground -my-1 -ml-2 inline-flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded active:cursor-grabbing"
       >
         <GripVerticalIcon className="size-4" />
       </button>

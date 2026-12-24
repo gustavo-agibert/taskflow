@@ -47,6 +47,20 @@ module Tasks
       assert_equal [ 0, 1, 2 ], users(:one).tasks.kept.ordered_by(:manual).map(&:position)
     end
 
+    test "after collisions, the whole list is renumbered, not just the moved slice" do
+      tasks(:groceries).update_columns(position: 0)
+      tasks(:report).update_columns(position: 0)
+      tasks(:dentist).update_columns(position: 1)
+      first, second, = users(:one).tasks.kept.ordered_by(:manual).to_a
+
+      # A move that stays in place: renumbering only its slice would give the
+      # second task 1, which the third task already has.
+      Move.call(task: second, after: first)
+
+      positions = users(:one).tasks.kept.ordered_by(:manual).map(&:position)
+      assert_equal positions.uniq, positions, "duplicates left behind"
+    end
+
     test "moves a task to the end" do
       Move.call(task: tasks(:groceries), after: tasks(:dentist))
 
@@ -78,6 +92,35 @@ module Tasks
       Task.where(id: task.id).update_all(discarded_at: Time.current)
 
       assert_raises(Move::Error) { Move.call(task: task, after: tasks(:report)) }
+    end
+
+    # Prosopite only watches SELECTs: count every statement, writes too, so
+    # a long drag stays a constant number of queries.
+    test "a move costs the same number of queries however far it goes" do
+      user = users(:one)
+      40.times { |i| user.tasks.create!(title: "Filler #{i}") }
+      bottom = user.tasks.kept.ordered_by(:manual).last
+      second = user.tasks.kept.ordered_by(:manual).second
+
+      Move.call(task: second, after: user.tasks.kept.ordered_by(:manual).third) # warm up caches
+      near = count_queries { Move.call(task: second, after: nil) }
+      far = count_queries { Move.call(task: bottom, after: nil) }
+
+      assert_equal near, far, "query count grew with the distance moved"
+      assert_equal 4, far, "lock, read the order, one UPDATE, read the moved rows"
+      assert_equal bottom.id, user.tasks.kept.ordered_by(:manual).first.id
+    end
+
+    # The single UPDATE relies on every row reading the old values: two
+    # neighbours exchanging positions is the tightest case.
+    test "two neighbours swap positions in one statement" do
+      groceries, report = tasks(:groceries).position, tasks(:report).position
+
+      moved = Move.call(task: tasks(:groceries), after: tasks(:report))
+
+      assert_equal [ tasks(:report).id, tasks(:groceries).id ], moved.map(&:id)
+      assert_equal report, tasks(:groceries).reload.position
+      assert_equal groceries, tasks(:report).reload.position
     end
 
     test "refuses to move a task after itself" do
