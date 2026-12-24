@@ -6,6 +6,8 @@ return if Rails.env.production? && ENV["SEED_DEMO"].blank?
 demo = User.find_or_create_by!(email_address: "demo@example.com") do |user|
   user.password = user.password_confirmation = "password123"
 end
+# Reviewers should meet the welcome tour after every (re)seed or redeploy.
+demo.update!(onboarded_at: nil)
 
 if demo.tasks.none?
   today = Date.current
