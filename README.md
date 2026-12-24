@@ -2,6 +2,8 @@
 
 A full-stack task list: a **Ruby on Rails 8** GraphQL API and a **React 19** single-page app. You can create, edit, complete, delete (with undo), filter, search and sort tasks. Changes sync live across your open tabs and devices.
 
+**Live demo: https://taskflow-iil2.onrender.com**. Sign in as `demo@example.com` / `password123`, or create an account. It runs on Render's free plan, so the first visit after a quiet spell can take up to a minute while the service wakes up (see [Deploying](#deploying)).
+
 ## Features
 
 - **Tasks:**
