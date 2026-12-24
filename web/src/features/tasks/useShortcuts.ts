@@ -6,7 +6,7 @@ export const SHORTCUTS = [
   { keys: ['n'], label: 'New task' },
   { keys: ['/'], label: 'Search' },
   { keys: ['1'], label: 'Show all' },
-  { keys: ['2', '–', '9'], label: 'Show the 1st to 8th status' },
+  { keys: ['2', '–', '9'], label: 'Show a status, in tab order' },
   { keys: ['?'], label: 'Show these shortcuts' },
   { keys: ['Esc'], label: 'Cancel editing, close dialogs' },
 ] as const

@@ -7,8 +7,11 @@ import {
   ChangeTaskStatusMutation,
   CreateStatusMutation,
   DeleteStatusMutation,
+  ReorderStatusesMutation,
   SetStatusTransitionsMutation,
   StatusEventsSubscription,
+  StatusesQuery,
+  UpdateStatusMutation,
   TaskCountsQuery,
   TaskEventsSubscription,
   TasksQuery,
@@ -187,7 +190,7 @@ describe('statuses in the list', () => {
         { request: { query: TaskEventsSubscription }, delay: Infinity },
         {
           request: { query: StatusEventsSubscription },
-          delay: 30,
+          delay: 300,
           result: {
             data: {
               statusEvents: { __typename: 'StatusEvent', origin: 'another-tab', statuses: renamed },
@@ -236,7 +239,7 @@ describe('managing statuses', () => {
 
     await userEvent.type(dialog.getByRole('textbox', { name: 'New status name' }), 'Review')
     await userEvent.selectOptions(
-      dialog.getByRole('combobox', { name: 'New status colour' }),
+      dialog.getByRole('combobox', { name: 'New status color' }),
       'VIOLET',
     )
     await userEvent.click(dialog.getByRole('button', { name: 'Add status' }))
@@ -311,5 +314,214 @@ describe('managing statuses', () => {
         dialog.getByRole('checkbox', { name: 'Allow moving from Done to In progress' }),
       ).toBeChecked(),
     )
+  })
+
+  it('builds quick successive grid clicks on each other', async () => {
+    const next = (ids: string[]) => ids.map((id) => ({ __typename: 'Status' as const, id }))
+    const withDone = (ids: string[]) =>
+      defaultStatuses.map((s) => (s.id === DONE ? { ...s, nextStatuses: next(ids) } : s))
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(0),
+      listMock([]),
+      {
+        request: {
+          query: SetStatusTransitionsMutation,
+          variables: { id: DONE, toStatusIds: [TODO, DOING] },
+        },
+        delay: 50,
+        result: statusPayload('setStatusTransitions', withDone([TODO, DOING])),
+      },
+      {
+        // Built on the first click, still in flight: To do goes, In progress stays.
+        request: {
+          query: SetStatusTransitionsMutation,
+          variables: { id: DONE, toStatusIds: [DOING] },
+        },
+        delay: 50,
+        result: statusPayload('setStatusTransitions', withDone([DOING])),
+      },
+    ])
+    const dialog = await open()
+
+    await userEvent.click(
+      dialog.getByRole('checkbox', { name: 'Allow moving from Done to In progress' }),
+    )
+    await userEvent.click(dialog.getByRole('checkbox', { name: 'Allow moving from Done to To do' }))
+
+    await waitFor(() =>
+      expect(
+        dialog.getByRole('checkbox', { name: 'Allow moving from Done to To do' }),
+      ).not.toBeChecked(),
+    )
+    expect(
+      dialog.getByRole('checkbox', { name: 'Allow moving from Done to In progress' }),
+    ).toBeChecked()
+    await new Promise((resolve) => setTimeout(resolve, 150)) // both answered, nothing undone
+    expect(
+      dialog.getByRole('checkbox', { name: 'Allow moving from Done to In progress' }),
+    ).toBeChecked()
+    expect(screen.queryByText(/No more mocked|Couldn't save/)).toBeNull()
+  })
+
+  it('builds quick successive moves on each other', async () => {
+    const order = (ids: string[]) =>
+      ids.map((id, position) => ({ ...defaultStatuses.find((s) => s.id === id)!, position }))
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(0),
+      listMock([]),
+      {
+        request: { query: ReorderStatusesMutation, variables: { ids: [TODO, DONE, DOING] } },
+        delay: 50,
+        result: statusPayload('reorderStatuses', order([TODO, DONE, DOING])),
+      },
+      {
+        request: { query: ReorderStatusesMutation, variables: { ids: [DONE, TODO, DOING] } },
+        delay: 50,
+        result: statusPayload('reorderStatuses', order([DONE, TODO, DOING])),
+      },
+    ])
+    const dialog = await open()
+
+    await userEvent.click(dialog.getByRole('button', { name: 'Move Done up' }))
+    await userEvent.click(dialog.getByRole('button', { name: 'Move Done up' }))
+
+    await waitFor(() =>
+      expect(
+        dialog
+          .getAllByRole('textbox', { name: /^Name of/ })
+          .map((i) => (i as HTMLInputElement).value),
+      ).toEqual(['Done', 'To do', 'In progress']),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(dialog.getAllByRole('textbox', { name: /^Name of/ })[0]).toHaveValue('Done')
+  })
+
+  it("doesn't save an old name back after another tab renames the status", async () => {
+    const renamed = defaultStatuses.map((s) => (s.id === DOING ? { ...s, name: 'WIP' } : s))
+    const updates = vi.fn(() => statusPayload('updateStatus', renamed))
+    renderApp(
+      '/tasks',
+      [
+        signedIn,
+        countsMock(0),
+        listMock([]),
+        {
+          request: { query: StatusEventsSubscription },
+          delay: 400,
+          result: {
+            data: {
+              statusEvents: { __typename: 'StatusEvent', origin: 'other', statuses: renamed },
+            },
+          },
+        },
+        {
+          request: { query: UpdateStatusMutation, variables: () => true },
+          result: updates,
+          maxUsageCount: Number.POSITIVE_INFINITY,
+        },
+      ],
+      { live: true },
+    )
+    const dialog = await open()
+
+    const field = await dialog.findByRole('textbox', { name: 'Name of WIP' })
+    expect(field).toHaveValue('WIP')
+    await userEvent.click(field)
+    await userEvent.tab()
+    expect(updates).not.toHaveBeenCalled()
+  })
+
+  it('asks before a kind change that (un)completes tasks', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    const doingDone = defaultStatuses.map((s) =>
+      s.id === DOING ? { ...s, kind: 'DONE' as const } : s,
+    )
+    const lists = vi.fn(() => listMock([]).result)
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(0, 2),
+      { ...listMock([]), result: lists },
+      {
+        request: { query: UpdateStatusMutation, variables: { id: DOING, kind: 'DONE' } },
+        result: statusPayload('updateStatus', doingDone),
+      },
+    ])
+    const dialog = await open()
+    const kind = dialog.getByRole('combobox', { name: 'Kind of In progress' })
+
+    await userEvent.selectOptions(kind, 'DONE')
+    expect(confirm).toHaveBeenLastCalledWith(
+      'Make In progress a done status? Its 2 tasks will count as completed.',
+    )
+    expect(kind).toHaveValue('OPEN') // declined: nothing sent
+
+    const before = lists.mock.calls.length
+    await userEvent.selectOptions(kind, 'DONE')
+    await waitFor(() => expect(kind).toHaveValue('DONE'))
+    await waitFor(() => expect(lists.mock.calls.length).toBeGreaterThan(before)) // tasks reloaded
+    confirm.mockRestore()
+  })
+
+  it('undoes a name edit with Escape and keeps the dialog open', async () => {
+    renderApp('/tasks', [signedIn, countsMock(0), listMock([])])
+    const dialog = await open()
+    const field = dialog.getByRole('textbox', { name: 'Name of In progress' })
+
+    await userEvent.clear(field)
+    await userEvent.type(field, 'Oops{Escape}')
+
+    expect(field).toHaveValue('In progress')
+    expect(screen.getByRole('dialog', { name: 'Statuses' })).toBeInTheDocument()
+  })
+})
+
+describe('when the statuses fail to load', () => {
+  it('says so on a filtered page, and retries', async () => {
+    renderApp(`/tasks?status=${DOING}`, [
+      signedIn,
+      { request: { query: StatusesQuery }, error: new Error('Failed to fetch') },
+      statusesMock(),
+      countsMock(0),
+      listMock([task('2', 'Walk dog', DOING)], DOING),
+    ])
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent("Couldn't load your statuses")
+    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+    expect(await (await loadedMain()).findByText('Walk dog')).toBeInTheDocument()
+  })
+})
+
+describe('live status changes', () => {
+  it('reloads tasks only when a status changed kind or went away', async () => {
+    const recoloured = defaultStatuses.map((s) =>
+      s.id === DOING ? { ...s, color: 'PINK' as const } : s,
+    )
+    const lists = vi.fn(() => listMock([task('1', 'Buy milk')]).result)
+    renderApp(
+      '/tasks',
+      [
+        signedIn,
+        countsMock(1),
+        { ...listMock([]), result: lists },
+        {
+          request: { query: StatusEventsSubscription },
+          delay: 300,
+          result: {
+            data: {
+              statusEvents: { __typename: 'StatusEvent', origin: 'other', statuses: recoloured },
+            },
+          },
+        },
+      ],
+      { live: true },
+    )
+    await (await loadedMain()).findByText('Buy milk')
+    const calls = lists.mock.calls.length
+
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(lists.mock.calls.length).toBe(calls)
   })
 })

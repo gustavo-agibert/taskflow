@@ -1,5 +1,5 @@
 import { useQuery } from '@apollo/client/react'
-import { useMemo } from 'react'
+import { createContext, createElement, type ReactNode, useContext, useMemo } from 'react'
 import type { StatusColor, StatusFieldsFragment } from '@/gql/graphql'
 import { StatusesQuery } from './operations'
 
@@ -31,13 +31,19 @@ export type StatusBook = {
   defaultOpen?: Status
   defaultDone?: Status
   loaded: boolean
+  // Set when the statuses couldn't be loaded; retry() asks again.
+  error?: Error
+  retry: () => void
 }
 
-// The user's statuses, in their order, with lookups. Loaded once and kept
-// fresh by status mutations (which return the whole list) and StatusEvents.
-export function useStatuses(): StatusBook {
-  const { data } = useQuery(StatusesQuery)
-  return useMemo(() => {
+const StatusBookContext = createContext<StatusBook | null>(null)
+
+// The user's statuses, in their order, with lookups. Loaded once for the
+// page (one watcher, not one per task row) and kept fresh by status
+// mutations, which return the whole list, and by StatusEvents.
+export function StatusBookProvider({ children }: { children: ReactNode }) {
+  const { data, error, refetch } = useQuery(StatusesQuery)
+  const book = useMemo<StatusBook>(() => {
     const statuses = data?.statuses ?? []
     return {
       statuses,
@@ -45,8 +51,17 @@ export function useStatuses(): StatusBook {
       defaultOpen: statuses.find((s) => s.kind === 'OPEN' && s.isDefault),
       defaultDone: statuses.find((s) => s.kind === 'DONE' && s.isDefault),
       loaded: !!data,
+      error,
+      retry: () => void refetch().catch(() => {}),
     }
-  }, [data])
+  }, [data, error, refetch])
+  return createElement(StatusBookContext.Provider, { value: book }, children)
+}
+
+export function useStatuses(): StatusBook {
+  const book = useContext(StatusBookContext)
+  if (!book) throw new Error('useStatuses needs a StatusBookProvider')
+  return book
 }
 
 export const canMove = (from: Status | undefined, to: Status | undefined) =>

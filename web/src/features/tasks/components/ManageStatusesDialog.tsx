@@ -18,20 +18,20 @@ import { friendlyErrorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import { TaskCountsQuery } from '../operations'
 import { colorLabel, STATUS_COLORS, type Status, type StatusBook } from '../statuses'
-import { useStatusActions } from '../useStatusActions'
+import { type StatusResult, useStatusActions } from '../useStatusActions'
 import { StatusDot } from './StatusDot'
 
-type Result = { errors: { message: string }[] }
-
-// Runs a status action and reports a refusal (errors as data) or a failure.
-async function attempt(run: () => Promise<Result>) {
+// Runs a status action and reports a refusal (errors as data) or a
+// failure. `quiet` names an error path the caller handles itself.
+async function attempt(run: () => Promise<StatusResult>, { quiet }: { quiet?: string } = {}) {
   try {
     const { errors } = await run()
-    if (errors.length) toast.error(errors[0].message)
-    return errors.length === 0
+    const shown = errors.filter((e) => !quiet || e.path?.[0] !== quiet)
+    if (shown.length) toast.error(shown[0].message)
+    return errors.length === 0 ? 'ok' : shown.length ? 'refused' : 'handled'
   } catch (error) {
     toast.error(`Couldn't save. ${friendlyErrorMessage(error)}`)
-    return false
+    return 'failed'
   }
 }
 
@@ -72,13 +72,26 @@ export function ManageStatusesDialog({
 }
 
 function StatusRows({ book }: { book: StatusBook }) {
-  const { updateStatus, reorderStatuses } = useStatusActions()
+  const { updateStatus, moveStatus } = useStatusActions()
+  const { data } = useQuery(TaskCountsQuery, { variables: { search: null } })
+  const countOf = (status: Status) =>
+    data?.statusCounts.find((c) => c.statusId === status.id)?.count ?? 0
   const { statuses } = book
 
-  const move = (index: number, by: -1 | 1) => {
-    const ids = statuses.map((s) => s.id)
-    ;[ids[index], ids[index + by]] = [ids[index + by], ids[index]]
-    void attempt(() => reorderStatuses(ids))
+  const move = (status: Status, by: -1 | 1) => void attempt(() => moveStatus(status.id, by))
+
+  // Every task in the status becomes completed (or not) with it: say so.
+  const changeKind = (status: Status, kind: StatusKind) => {
+    const count = countOf(status)
+    const effect = kind === 'DONE' ? 'completed' : 'not completed'
+    if (
+      count > 0 &&
+      !window.confirm(
+        `Make ${status.name} a ${kind === 'DONE' ? 'done' : 'open'} status? Its ${count} ${count === 1 ? 'task' : 'tasks'} will count as ${effect}.`,
+      )
+    )
+      return
+    void attempt(() => updateStatus(status, { kind }))
   }
 
   return (
@@ -95,7 +108,7 @@ function StatusRows({ book }: { book: StatusBook }) {
                 size="icon-sm"
                 aria-label={`Move ${status.name} up`}
                 disabled={index === 0}
-                onClick={() => move(index, -1)}
+                onClick={() => move(status, -1)}
               >
                 <ArrowUpIcon />
               </Button>
@@ -104,15 +117,17 @@ function StatusRows({ book }: { book: StatusBook }) {
                 size="icon-sm"
                 aria-label={`Move ${status.name} down`}
                 disabled={index === statuses.length - 1}
-                onClick={() => move(index, 1)}
+                onClick={() => move(status, 1)}
               >
                 <ArrowDownIcon />
               </Button>
             </div>
             <StatusDot status={status} />
-            <NameInput status={status} />
+            {/* Keyed by name: a rename made elsewhere resets the field, so
+                leaving it can't save the old name back. */}
+            <NameInput key={status.name} status={status} />
             <NativeSelect
-              aria-label={`Colour of ${status.name}`}
+              aria-label={`Color of ${status.name}`}
               value={status.color}
               onChange={(e) =>
                 void attempt(() => updateStatus(status, { color: e.target.value as StatusColor }))
@@ -129,9 +144,7 @@ function StatusRows({ book }: { book: StatusBook }) {
               value={status.kind}
               disabled={status.isDefault}
               title={status.isDefault ? 'Make another status the default first' : undefined}
-              onChange={(e) =>
-                void attempt(() => updateStatus(status, { kind: e.target.value as StatusKind }))
-              }
+              onChange={(e) => changeKind(status, e.target.value as StatusKind)}
             >
               {KINDS.map(({ value, label }) => (
                 <option key={value} value={value}>
@@ -153,7 +166,7 @@ function StatusRows({ book }: { book: StatusBook }) {
             >
               <StarIcon className={cn(status.isDefault && 'fill-current text-amber-500')} />
             </Button>
-            <DeleteStatus status={status} book={book} />
+            <DeleteStatus status={status} book={book} count={countOf(status)} />
           </li>
         ))}
       </ul>
@@ -167,7 +180,8 @@ function NameInput({ status }: { status: Status }) {
   const save = async () => {
     const trimmed = name.trim()
     if (trimmed === status.name) return setName(status.name)
-    if (!(await attempt(() => updateStatus(status, { name: trimmed })))) setName(status.name)
+    if ((await attempt(() => updateStatus(status, { name: trimmed }))) !== 'ok')
+      setName(status.name)
   }
   return (
     <Input
@@ -190,13 +204,22 @@ function NameInput({ status }: { status: Status }) {
 
 // Deleting an empty status is immediate. One with tasks asks where they
 // go first (any other status: the user chooses, whatever the transitions).
-function DeleteStatus({ status, book }: { status: Status; book: StatusBook }) {
+// The server asks too when it holds deleted tasks this tab can't count.
+function DeleteStatus({
+  status,
+  book,
+  count,
+}: {
+  status: Status
+  book: StatusBook
+  count: number
+}) {
   const { deleteStatus } = useStatusActions()
-  const { data } = useQuery(TaskCountsQuery, { variables: { search: null } })
-  const count = data?.statusCounts.find((c) => c.statusId === status.id)?.count ?? 0
   const others = book.statuses.filter((s) => s.id !== status.id)
   const [asking, setAsking] = useState(false)
-  const [target, setTarget] = useState(others[0]?.id ?? '')
+  const [chosen, setChosen] = useState('')
+  // Still valid if statuses changed meanwhile (e.g. in another tab).
+  const target = others.some((s) => s.id === chosen) ? chosen : (others[0]?.id ?? '')
 
   const label = status.isDefault
     ? `${status.name} is a default status and can't be deleted`
@@ -212,8 +235,9 @@ function DeleteStatus({ status, book }: { status: Status; book: StatusBook }) {
         disabled={status.isDefault}
         onClick={() => {
           if (count > 0) return setAsking(true)
-          // The server asks too if it holds deleted tasks we can't see.
-          void attempt(() => deleteStatus(status)).then((ok) => ok || setAsking(true))
+          void attempt(() => deleteStatus(status), { quiet: 'moveTasksTo' }).then(
+            (result) => result === 'handled' && setAsking(true),
+          )
         }}
       >
         <Trash2Icon />
@@ -225,15 +249,17 @@ function DeleteStatus({ status, book }: { status: Status; book: StatusBook }) {
     <div
       role="group"
       aria-label={`Delete ${status.name}`}
-      className="flex w-full items-center gap-2 pl-16 text-sm"
+      className="flex w-full flex-wrap items-center gap-2 pl-16 text-sm"
     >
       <span>
-        Move its {count} {count === 1 ? 'task' : 'tasks'} to
+        {count > 0
+          ? `Move its ${count} ${count === 1 ? 'task' : 'tasks'} to`
+          : 'Move its deleted tasks (kept for Undo) to'}
       </span>
       <NativeSelect
         aria-label={`Move tasks from ${status.name} to`}
         value={target}
-        onChange={(e) => setTarget(e.target.value)}
+        onChange={(e) => setChosen(e.target.value)}
       >
         {others.map((s) => (
           <option key={s.id} value={s.id}>
@@ -268,7 +294,9 @@ function NewStatusForm() {
       onSubmit={(event) => {
         event.preventDefault()
         if (!name.trim()) return
-        void attempt(() => createStatus(name.trim(), kind, color)).then((ok) => ok && setName(''))
+        void attempt(() => createStatus(name.trim(), kind, color)).then(
+          (result) => result === 'ok' && setName(''),
+        )
       }}
     >
       <Input
@@ -280,7 +308,7 @@ function NewStatusForm() {
         onChange={(e) => setName(e.target.value)}
       />
       <NativeSelect
-        aria-label="New status colour"
+        aria-label="New status color"
         value={color}
         onChange={(e) => setColor(e.target.value as StatusColor)}
       >
@@ -311,13 +339,11 @@ function NewStatusForm() {
 // Rows are where a task is, columns where it may go. Each box is one
 // allowed, one-way move.
 function TransitionsGrid({ book }: { book: StatusBook }) {
-  const { setStatusTransitions } = useStatusActions()
+  const { setTransition } = useStatusActions()
   const { statuses } = book
 
-  const toggle = (from: Status, to: Status, allowed: boolean) => {
-    const ids = from.nextStatuses.map((n) => n.id).filter((id) => id !== to.id)
-    void attempt(() => setStatusTransitions(from, allowed ? [...ids, to.id] : ids))
-  }
+  const toggle = (from: Status, to: Status, allowed: boolean) =>
+    void attempt(() => setTransition(from.id, to.id, allowed))
 
   return (
     <section aria-labelledby="transitions-title" className="space-y-2 border-t pt-4">

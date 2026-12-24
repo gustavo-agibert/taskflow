@@ -33,4 +33,8 @@ describe('changesForEvent', () => {
       { kind: 'moved', id: '1', afterId: '7' },
     ])
   })
+
+  it('UPDATED with the status unchanged here is an edit only', () => {
+    expect(changesForEvent(event('UPDATED'), ref, 'S1')).toEqual([{ kind: 'edited', id: '1' }])
+  })
 })

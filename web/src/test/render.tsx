@@ -28,6 +28,14 @@ const quietLiveSync: MockLink.MockedResponse[] = [
   quiet(StatusEventsSubscription),
 ]
 
+// In live tests, whichever subscription a test doesn't drive stays quiet.
+const withQuiet = (mocks: MockLink.MockedResponse[]) => [
+  ...mocks,
+  ...quietLiveSync.filter(
+    (quietOne) => !mocks.some((m) => m.request.query === quietOne.request.query),
+  ),
+]
+
 // The default statuses, unless a test brings its own.
 const withStatuses = (mocks: MockLink.MockedResponse[]) =>
   mocks.some((m) => m.request.query === StatusesQuery) ? mocks : [...mocks, statusesMock()]
@@ -36,7 +44,7 @@ export function renderApp(path: Entry, mocks: MockLink.MockedResponse[], { live 
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   const utils = render(
     <MockedProvider
-      mocks={withStatuses(live ? mocks : [...mocks, ...quietLiveSync])}
+      mocks={withStatuses(live ? withQuiet(mocks) : [...mocks, ...quietLiveSync])}
       cache={createCache()}
     >
       <>

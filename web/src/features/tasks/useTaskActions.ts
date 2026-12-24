@@ -5,7 +5,7 @@ import type { TaskFieldsFragment, TaskPriority } from '@/gql/graphql'
 import { friendlyErrorMessage } from '@/lib/errors'
 import { refetchIfIncomplete, updateTaskLists } from './cache'
 import { todayIso } from './dates'
-import { type Status, useStatuses } from './statuses'
+import type { Status } from './statuses'
 import {
   ChangeTaskStatusMutation,
   CreateTaskMutation,
@@ -39,7 +39,6 @@ const asTask = (task: Omit<TaskFieldsFragment, '__typename'>): TaskFieldsFragmen
 // only needs a message.
 export function useTaskActions() {
   const [change] = useMutation(ChangeTaskStatusMutation, sync)
-  const { defaultOpen } = useStatuses()
   const [remove] = useMutation(DeleteTaskMutation, sync)
   const [restore] = useMutation(RestoreTaskMutation, sync)
   const [create] = useMutation(CreateTaskMutation, sync)
@@ -143,8 +142,10 @@ export function useTaskActions() {
 
   // Create and update return the payload so forms can map errors-as-data
   // onto fields (see submitMutation).
+  // statusId: where the task will start (the default open status), for the
+  // optimistic row; the server decides anyway.
   const createTask = useCallback(
-    async (input: TaskInput) => {
+    async (input: TaskInput, statusId?: string) => {
       const now = new Date().toISOString()
       const { data } = await create({
         variables: input,
@@ -159,8 +160,9 @@ export function useTaskActions() {
               dueOn: input.dueOn ?? null,
               completed: false,
               completedAt: null,
-              // Unknown only before the statuses load; the server decides anyway.
-              status: { __typename: 'Status', id: defaultOpen?.id ?? 'pending-status' },
+              // Unknown only before the statuses load: then the row shows
+              // no status until the server answers.
+              status: { __typename: 'Status', id: statusId ?? 'pending-status' },
               overdue: isOverdue(input.dueOn, false),
               position: Number.MIN_SAFE_INTEGER,
               createdAt: now,
@@ -182,7 +184,7 @@ export function useTaskActions() {
       })
       return data?.createTask
     },
-    [create, defaultOpen],
+    [create],
   )
 
   const updateTask = useCallback(

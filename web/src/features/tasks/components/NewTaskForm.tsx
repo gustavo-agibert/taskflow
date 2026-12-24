@@ -15,12 +15,14 @@ import {
   toInput,
   type TaskFormValues,
 } from '../taskSchema'
+import { useStatuses } from '../statuses'
 import { useTaskActions } from '../useTaskActions'
 
 const EMPTY: TaskFormValues = { title: '', description: '', priority: 'MEDIUM', dueOn: '' }
 
 export function NewTaskForm() {
   const { createTask } = useTaskActions()
+  const { defaultOpen } = useStatuses()
   // Details stay tucked away so a quick add is still one line.
   const [showDetails, setShowDetails] = useState(false)
   const {
@@ -38,7 +40,11 @@ export function NewTaskForm() {
     reset(EMPTY)
     setShowDetails(false)
     setFocus('title')
-    const payload = await submitMutation(() => createTask(toInput(values)), setError, TASK_FIELDS)
+    const payload = await submitMutation(
+      () => createTask(toInput(values), defaultOpen?.id),
+      setError,
+      TASK_FIELDS,
+    )
     if (!payload) {
       reset(values, { keepErrors: true }) // give the text back on failure
       if (values.description) setShowDetails(true)

@@ -13,10 +13,18 @@ import { SortSelect } from './components/SortSelect'
 import { TaskFilters } from './components/TaskFilters'
 import { TaskList } from './components/TaskList'
 import { useListParams } from './useListParams'
-import { useStatuses } from './statuses'
+import { StatusBookProvider, useStatuses } from './statuses'
 import { useShortcuts } from './useShortcuts'
 
 export function TasksPage() {
+  return (
+    <StatusBookProvider>
+      <TasksPageContent />
+    </StatusBookProvider>
+  )
+}
+
+function TasksPageContent() {
   const { user } = useSession()
   const [signOut, { loading }] = useSignOut()
   const { statusId: requested, search, setSearch } = useListParams()
@@ -84,13 +92,22 @@ export function TasksPage() {
         </div>
         {/* The sort comes from the saved preference, but is passed explicitly
             so each sort has its own cached list (see createCache). */}
-        {(!requested || book.loaded) && (
-          <TaskList
-            statusId={current}
-            statusName={current ? book.byId.get(current)?.name : undefined}
-            search={search}
-            sort={user.sortMode}
-          />
+        {requested && book.error && !book.loaded ? (
+          <div role="alert" className="rounded-lg border px-6 py-10 text-center">
+            <p className="font-medium">Couldn't load your statuses</p>
+            <Button variant="outline" className="mt-4" onClick={book.retry}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          (!requested || book.loaded) && (
+            <TaskList
+              statusId={current}
+              statusName={current ? book.byId.get(current)?.name : undefined}
+              search={search}
+              sort={user.sortMode}
+            />
+          )
         )}
       </main>
     </div>
