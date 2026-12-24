@@ -13,7 +13,7 @@ Tasks were either pending or completed. Users want their own steps (e.g. "In pro
 - Deleting a status that has tasks needs a target status. Its tasks move there regardless of the transitions, because the user chose where they go.
 - Status changes and task moves take the same lock on the user row, and a move is checked against the task as it is now. Two tabs can't break these rules together, even by moving one task at the same moment.
 - Each status mutation returns the whole list, so the client replaces it rather than patching it. It also publishes one coarse `statusEvents` event to the user's other tabs, since one change can move or complete many tasks at once. The other tabs replace their list and refetch tasks and counts.
-- The old `status: PENDING/COMPLETED` filter and `taskCounts` stay, deprecated, until the web app has moved to `statusId` and `statusCounts`.
+- The old `status: PENDING/COMPLETED` filter and `taskCounts` were removed once the web app had moved to `statusId` and `statusCounts`. `completeTask` and `reopenTask` stay as the checkbox's moves for API clients.
 
 ## Consequences
 - **Good:** the workflow is the user's own, and the server is the one place the rules live.

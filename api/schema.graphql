@@ -225,12 +225,6 @@ type Query {
   The signed-in user's statuses, in their order, with the transitions between them.
   """
   statuses: [Status!]!
-  taskCounts(
-    """
-    Count only tasks matching this search.
-    """
-    search: String
-  ): TaskCounts! @deprecated(reason: "Use statusCounts.")
 
   """
   The signed-in user's tasks. Cursors are keyset-based, so they stay valid while the list changes.
@@ -265,7 +259,6 @@ type Query {
     Defaults to the user's saved sort mode.
     """
     sort: SortMode
-    status: TaskStatus = ALL @deprecated(reason: "Use statusId.")
 
     """
     Only tasks in this status.
@@ -526,19 +519,6 @@ type TaskConnection {
 }
 
 """
-Number of tasks open and completed. Deprecated: use statusCounts.
-"""
-type TaskCounts {
-  completed: Int!
-  pending: Int!
-
-  """
-  All tasks, pending and completed.
-  """
-  total: Int!
-}
-
-"""
 An edge in a connection.
 """
 type TaskEdge {
@@ -599,23 +579,6 @@ enum TaskPriority {
   HIGH
   LOW
   MEDIUM
-}
-
-"""
-Which tasks to list, by kind of status. Deprecated: filter by statusId instead.
-"""
-enum TaskStatus {
-  ALL
-
-  """
-  In a done status.
-  """
-  COMPLETED
-
-  """
-  In an open status.
-  """
-  PENDING
 }
 
 """

@@ -19,8 +19,6 @@ module Types
 
     field :tasks, Types::TaskType.connection_type, null: false,
       description: "The signed-in user's tasks. Cursors are keyset-based, so they stay valid while the list changes." do
-      argument :status, Types::TaskStatusEnum, required: false, default_value: "all",
-        deprecation_reason: "Use statusId."
       argument :status_id, ID, required: false, description: "Only tasks in this status."
       argument :search, String, required: false, description: "Matches title or description.",
         validates: { length: { maximum: Task::SEARCH_MAX_LENGTH } }
@@ -33,11 +31,6 @@ module Types
 
     field :status_counts, [ Types::StatusCountType ], null: false,
       description: "Tasks per status, one entry per status in the user's order (zeros included)." do
-      argument :search, String, required: false, description: "Count only tasks matching this search.",
-        validates: { length: { maximum: Task::SEARCH_MAX_LENGTH } }
-    end
-
-    field :task_counts, Types::TaskCountsType, null: false, deprecation_reason: "Use statusCounts." do
       argument :search, String, required: false, description: "Count only tasks matching this search.",
         validates: { length: { maximum: Task::SEARCH_MAX_LENGTH } }
     end
@@ -61,9 +54,9 @@ module Types
       end
     end
 
-    def tasks(status:, status_id: nil, search: nil, sort: nil)
+    def tasks(status_id: nil, search: nil, sort: nil)
       user = current_user!
-      relation = user.tasks.kept.with_status(status).search(search)
+      relation = user.tasks.kept.search(search)
       if status_id
         found = user.statuses.find_by(id: TaskflowSchema.decode_id(status_id, "Status"))
         relation = found ? relation.in_status(found) : relation.none # unknown or foreign: nothing
@@ -78,15 +71,6 @@ module Types
       user = current_user!
       counts = user.tasks.kept.search(search).group(:status_id).count
       user.statuses.map { |status| { status: status, count: counts.fetch(status.id, 0) } }
-    end
-
-    # One grouped query instead of three COUNTs.
-    def task_counts(search: nil)
-      completed, pending = current_user!.tasks.kept.search(search)
-        .pluck(Arel.sql("COUNT(*) FILTER (WHERE completed_at IS NOT NULL)"),
-               Arel.sql("COUNT(*) FILTER (WHERE completed_at IS NULL)"))
-        .first
-      { total: completed + pending, pending: pending, completed: completed }
     end
 
     private

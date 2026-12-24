@@ -131,15 +131,6 @@ class TaskTest < ActiveSupport::TestCase
     assert_nil Task.new(description: "  ").description
   end
 
-  test "with_status filters and rejects unknown values" do
-    kept = users(:one).tasks.kept
-
-    assert_equal [ tasks(:dentist) ], kept.with_status("completed").to_a
-    assert_equal [ tasks(:groceries), tasks(:report) ].sort, kept.with_status("pending").to_a.sort
-    assert_equal 3, kept.with_status("all").count
-    assert_raises(ArgumentError) { kept.with_status("archived") }
-  end
-
   test "search matches title or description, case-insensitively, treating % literally" do
     kept = users(:one).tasks.kept
 
