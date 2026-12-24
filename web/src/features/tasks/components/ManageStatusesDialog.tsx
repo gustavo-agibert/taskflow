@@ -187,7 +187,7 @@ function StatusRows({ book }: { book: StatusBook }) {
                 }
                 disabled={status.isDefault}
                 // Disabled buttons don't show a tooltip: keep the default's readable.
-                className="disabled:pointer-events-auto disabled:opacity-100"
+                className="disabled:pointer-events-auto disabled:cursor-default disabled:opacity-100 disabled:hover:bg-transparent"
                 onClick={() => void attempt(() => updateStatus(status, { isDefault: true }))}
               >
                 <StarIcon className={cn(status.isDefault && 'fill-current text-amber-500')} />

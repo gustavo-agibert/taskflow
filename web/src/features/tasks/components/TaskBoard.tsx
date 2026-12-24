@@ -26,7 +26,7 @@ import { isCollapsed, setCollapsed, useCollapsed } from '../boardColumns'
 import { useStaleWhileLoading } from '../staleWhileLoading'
 import { columnKeyboard, type ColumnChoice, dropTarget } from '../boardKeyboard'
 import { TaskCountsQuery, TasksQuery } from '../operations'
-import { canMove, type Status, useStatuses } from '../statuses'
+import { canMove, dropOutcome, type Status, useStatuses } from '../statuses'
 import { useTaskActions, type Task } from '../useTaskActions'
 import { StatusDot } from './StatusDot'
 import { TaskItem } from './TaskItem'
@@ -105,16 +105,13 @@ export function TaskBoard({ search, sort }: { search: string; sort: SortMode }) 
     end()
     const { task } = active.data.current as DragData
     const current = book.byId.get(task.status.id)
-    const target = over && book.byId.get(String(over.id))
-    if (!target || target.id === task.status.id) return
-    if (!canMove(current, target)) {
-      toast.error(`A task in ${current?.name ?? 'this status'} can't move to ${target.name}.`, {
-        description: 'Allowed moves are set in Manage statuses.',
-      })
-      return
+    const drop = dropOutcome(current, over ? book.byId.get(String(over.id)) : undefined)
+    if (drop.kind === 'refused') {
+      toast.error(drop.message, { description: 'Allowed moves are set in Manage statuses.' })
+    } else if (drop.kind === 'move') {
+      void changeStatus(task, drop.target)
+      focusAfterDrop(task.id, drop.target.id)
     }
-    void changeStatus(task, target)
-    focusAfterDrop(task.id, target.id)
   }
 
   return (
