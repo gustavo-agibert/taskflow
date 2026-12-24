@@ -9,6 +9,17 @@ class UserTest < ActiveSupport::TestCase
     assert build.valid?
   end
 
+  test "refuses a common password, whatever its case" do
+    user = build(password: "Password123", password_confirmation: "Password123")
+    assert_not user.valid?
+    assert_includes user.errors[:password], "is too common. Choose one that's harder to guess"
+  end
+
+  test "lets the public demo account keep its published password, and only that one" do
+    assert build(email_address: "demo@example.com", password: "password123", password_confirmation: "password123").valid?
+    assert_not build(email_address: "demo@example.com", password: "qwertyuiop", password_confirmation: "qwertyuiop").valid?
+  end
+
   test "downcases and strips email_address" do
     assert_equal "downcased@example.com", build(email_address: " DOWNCASED@EXAMPLE.COM ").email_address
   end

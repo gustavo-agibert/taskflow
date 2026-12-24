@@ -7,7 +7,10 @@
 require_relative "test"
 
 # Never let this environment (dummy secret, relaxed rate limits) be deployed.
-raise "RAILS_ENV=e2e is for local and CI test runs only" if ENV["DEPLOYED"]
+# DEPLOYED for any host; RENDER is set by Render itself on every service.
+if ENV["DEPLOYED"].present? || ENV["RENDER"].present?
+  raise "RAILS_ENV=e2e is for local and CI test runs only"
+end
 
 Rails.application.configure do
   config.eager_load = true

@@ -25,7 +25,9 @@ WORKDIR /rails
 RUN apt-get update -qq && \
     apt-get install --no-install-recommends -y curl libjemalloc2 libpq5 libyaml-0-2 && \
     rm -rf /var/lib/apt/lists/*
+# DEPLOYED: config/environments/e2e.rb refuses to boot where it's set.
 ENV RAILS_ENV=production \
+    DEPLOYED=1 \
     BUNDLE_DEPLOYMENT=1 \
     BUNDLE_PATH=/usr/local/bundle \
     BUNDLE_WITHOUT="development:test" \

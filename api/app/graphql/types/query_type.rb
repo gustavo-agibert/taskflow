@@ -12,7 +12,10 @@ module Types
     field :ping, String, null: false, description: "Health check for the GraphQL endpoint."
     field :me, Types::UserType, null: true, description: "The signed-in user, or null when signed out."
 
+    # Costs as much as fetching each ID on its own, so aliases can't multiply
+    # a cheap-looking field into thousands of lookups.
     field :nodes, [ GraphQL::Types::Relay::Node, null: true ], null: false,
+      complexity: ->(_ctx, args, child) { [ args[:ids].size, 1 ].max * child },
       description: "Fetches objects by ID, in order; null for IDs that are unknown or not yours." do
       argument :ids, [ ID ], required: true, validates: { length: { maximum: MAX_NODES } }
     end
@@ -43,14 +46,19 @@ module Types
       context[:current_user]
     end
 
-    # One query for all task IDs instead of one per ID.
+    # One query per type (tasks, statuses) instead of one per ID.
     def nodes(ids:)
       user = context[:current_user] or return ids.map { nil }
 
       task_ids = ids.map { TaskflowSchema.decode_id(_1, "Task") }
+      status_ids = ids.map { TaskflowSchema.decode_id(_1, "Status") }
       tasks = user.tasks.kept.where(id: task_ids.compact).index_by { _1.id.to_s }
-      ids.zip(task_ids).map do |id, task_id|
-        task_id ? tasks[task_id] : TaskflowSchema.object_from_id(id, context)
+      statuses = status_ids.any? ? user.statuses.where(id: status_ids.compact).index_by { _1.id.to_s } : {}
+      ids.each_with_index.map do |id, i|
+        if task_ids[i] then tasks[task_ids[i]]
+        elsif status_ids[i] then statuses[status_ids[i]]
+        else TaskflowSchema.object_from_id(id, context) # a User: no query
+        end
       end
     end
 

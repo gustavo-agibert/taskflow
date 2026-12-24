@@ -6,7 +6,10 @@ module Mutations
     argument :id, ID, required: true
 
     def resolve(id:)
-      published(:restored, find_task!(id, scope: :discarded).restore!)
+      task = find_task!(id, scope: :discarded)
+      return { task: nil, errors: errors_from(task) } unless task.restore!
+
+      published(:restored, task)
     end
   end
 end

@@ -47,4 +47,26 @@ class GraphqlEndpointTest < ActionDispatch::IntegrationTest
 
     assert_match(/exceeds max depth/, response.parsed_body.dig("errors", 0, "message"))
   end
+
+  test "nodes costs per ID, so aliases can't multiply it past the limit" do
+    sign_in_as users(:one)
+    ids = Array.new(100) { gid(statuses(:one_todo)) }
+    aliases = 11.times.map { |i| "a#{i}: nodes(ids: $ids) { id }" }.join(" ")
+
+    body = graphql("query($ids: [ID!]!) { #{aliases} }", variables: { ids: ids })
+    assert_match(/complexity/i, body.dig("errors", 0, "message").to_s)
+  end
+
+  test "nodes looks up tasks and statuses with one query each" do
+    sign_in_as users(:one)
+    ids = [ gid(tasks(:report)), gid(statuses(:one_todo)), gid(statuses(:one_done)), gid(users(:one)) ]
+
+    tables = []
+    count = ->(*, payload) { tables << payload[:sql][/FROM "(tasks|statuses)"/, 1] }
+    body = ActiveSupport::Notifications.subscribed(count, "sql.active_record") do
+      graphql("query($ids: [ID!]!) { nodes(ids: $ids) { id } }", variables: { ids: ids })
+    end
+    assert_equal ids, body.dig("data", "nodes").map { _1["id"] }
+    assert_equal({ "tasks" => 1, "statuses" => 1 }, tables.compact.tally)
+  end
 end
