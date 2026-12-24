@@ -1,0 +1,17 @@
+#!/bin/bash -e
+# Before the server starts: create or migrate the database, and with
+# SEED_DEMO set, add the demo account. A brand-new database (say, a
+# replaced free one) comes up ready to use.
+if [ "${@: -2:1}" == "./bin/rails" ] && [ "${@: -1:1}" == "server" ]; then
+  ./bin/rails db:prepare
+  # Solid Queue's tables can share the app's database (QUEUE_DATABASE_URL
+  # unset, as on a single free Postgres). db:prepare then finds the database
+  # already there and only migrates, so load the queue schema once, when its
+  # tables are missing. It only touches solid_queue_* tables.
+  if ! ./bin/rails runner 'exit SolidQueue::Job.table_exists?'; then
+    DISABLE_DATABASE_ENVIRONMENT_CHECK=1 ./bin/rails db:schema:load:queue
+  fi
+  if [ -n "$SEED_DEMO" ]; then ./bin/rails db:seed; fi
+fi
+
+exec "${@}"
