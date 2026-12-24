@@ -6,8 +6,12 @@ declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Cypress {
     interface Chainable {
-      /** Creates a fresh account and signs in through the API (no UI). */
-      signUpAndSignIn(): Chainable<string>;
+      /**
+       * Creates a fresh account and signs in through the API (no UI). The
+       * welcome tour is marked as seen unless `onboarded: false`, so it
+       * doesn't cover the page in specs about something else.
+       */
+      signUpAndSignIn(options?: { onboarded?: boolean }): Chainable<string>;
       /** Runs a GraphQL operation as the signed-in user, like another device would. */
       gql(query: string, variables?: Record<string, unknown>): Chainable<any>;
       /** Fails on any WCAG 2.1 A/AA violation axe finds on the page. */
@@ -26,7 +30,7 @@ const graphql = (query: string, variables: Record<string, unknown>) =>
     })
     .its("body");
 
-Cypress.Commands.add("signUpAndSignIn", () => {
+Cypress.Commands.add("signUpAndSignIn", ({ onboarded = true } = {}) => {
   const emailAddress = `user-${Date.now()}-${Cypress._.random(1e6)}@example.com`;
   const password = "s3cret-pass";
   // The UI sign-up/sign-in flow has its own spec (auth.cy.ts); other specs
@@ -46,6 +50,10 @@ Cypress.Commands.add("signUpAndSignIn", () => {
   )
     .its("data.signIn.errors")
     .should("be.empty");
+  if (onboarded)
+    graphql("mutation { completeOnboarding { errors { message } } }", {})
+      .its("data.completeOnboarding.errors")
+      .should("be.empty");
   return cy.wrap(emailAddress);
 });
 

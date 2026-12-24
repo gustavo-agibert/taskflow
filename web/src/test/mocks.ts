@@ -7,6 +7,8 @@ export const user = {
   id: 'VXNlci0x',
   emailAddress: 'ada@example.com',
   sortMode: 'NEWEST' as const,
+  // Existing tests are about other things: the welcome tour stays closed.
+  onboarded: true,
 }
 
 export const signedOut: MockLink.MockedResponse = {

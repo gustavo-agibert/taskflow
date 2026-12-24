@@ -6,6 +6,7 @@ export const MeQuery = graphql(`
       id
       emailAddress
       sortMode
+      onboarded
     }
   }
 `)
@@ -35,6 +36,7 @@ export const SignInMutation = graphql(`
         id
         emailAddress
         sortMode
+        onboarded
       }
       errors {
         path
@@ -48,6 +50,23 @@ export const SignOutMutation = graphql(`
   mutation SignOut {
     signOut {
       success
+    }
+  }
+`)
+
+// The welcome tour was shown: it won't open by itself again. Returns the
+// user, so Apollo updates `me.onboarded` in the cache.
+export const CompleteOnboardingMutation = graphql(`
+  mutation CompleteOnboarding {
+    completeOnboarding {
+      user {
+        id
+        onboarded
+      }
+      errors {
+        path
+        message
+      }
     }
   }
 `)

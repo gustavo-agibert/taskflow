@@ -26,6 +26,10 @@ describe("authentication", () => {
 
     cy.location("pathname").should("eq", "/tasks");
     cy.findByText(email);
+    // A first sign-in opens the welcome tour (see onboarding.cy.ts).
+    cy.findByRole("dialog", { name: "Welcome to TaskFlow" });
+    cy.findByRole("button", { name: "Skip" }).click();
+    cy.findByRole("dialog").should("not.exist");
 
     cy.reload();
     cy.findByText(email);
