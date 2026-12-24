@@ -23,8 +23,8 @@ export function createCache() {
           // One cached list per filter combination; pages are merged by
           // (keyset) cursor. The sort is always passed explicitly, so the
           // key never depends on the user's saved preference.
-          tasks: relayStylePagination(['status', 'search', 'sort']),
-          taskCounts: { keyArgs: ['search'] },
+          tasks: relayStylePagination(['statusId', 'search', 'sort']),
+          statusCounts: { keyArgs: ['search'] },
         },
       },
     },

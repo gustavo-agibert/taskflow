@@ -10,6 +10,10 @@ export const TaskFieldsFragment = graphql(`
     dueOn
     completed
     completedAt
+    status {
+      __typename
+      id
+    }
     overdue
     position
     createdAt
@@ -17,8 +21,8 @@ export const TaskFieldsFragment = graphql(`
 `)
 
 export const TasksQuery = graphql(`
-  query Tasks($status: TaskStatus!, $search: String, $sort: SortMode, $first: Int, $after: String) {
-    tasks(status: $status, search: $search, sort: $sort, first: $first, after: $after) {
+  query Tasks($statusId: ID, $search: String, $sort: SortMode, $first: Int, $after: String) {
+    tasks(statusId: $statusId, search: $search, sort: $sort, first: $first, after: $after) {
       edges {
         cursor
         node {
@@ -33,12 +37,147 @@ export const TasksQuery = graphql(`
   }
 `)
 
+export const StatusFieldsFragment = graphql(`
+  fragment StatusFields on Status {
+    __typename
+    id
+    name
+    kind
+    color
+    position
+    isDefault
+    nextStatuses {
+      __typename
+      id
+    }
+  }
+`)
+
+export const StatusesQuery = graphql(`
+  query Statuses {
+    statuses {
+      ...StatusFields
+    }
+  }
+`)
+
+// Named TaskCounts so the cache rules that refetch counts after every
+// change (refetchIfIncomplete) keep working.
 export const TaskCountsQuery = graphql(`
   query TaskCounts($search: String) {
-    taskCounts(search: $search) {
-      total
-      pending
-      completed
+    statusCounts(search: $search) {
+      __typename
+      statusId
+      count
+    }
+  }
+`)
+
+export const ChangeTaskStatusMutation = graphql(`
+  mutation ChangeTaskStatus($id: ID!, $statusId: ID!) {
+    changeTaskStatus(id: $id, statusId: $statusId) {
+      __typename
+      task {
+        ...TaskFields
+      }
+      errors {
+        path
+        message
+      }
+    }
+  }
+`)
+
+export const CreateStatusMutation = graphql(`
+  mutation CreateStatus($name: String!, $kind: StatusKind, $color: StatusColor) {
+    createStatus(name: $name, kind: $kind, color: $color) {
+      __typename
+      statuses {
+        ...StatusFields
+      }
+      errors {
+        path
+        message
+      }
+    }
+  }
+`)
+
+export const UpdateStatusMutation = graphql(`
+  mutation UpdateStatus(
+    $id: ID!
+    $name: String
+    $color: StatusColor
+    $kind: StatusKind
+    $isDefault: Boolean
+  ) {
+    updateStatus(id: $id, name: $name, color: $color, kind: $kind, isDefault: $isDefault) {
+      __typename
+      statuses {
+        ...StatusFields
+      }
+      errors {
+        path
+        message
+      }
+    }
+  }
+`)
+
+export const ReorderStatusesMutation = graphql(`
+  mutation ReorderStatuses($ids: [ID!]!) {
+    reorderStatuses(ids: $ids) {
+      __typename
+      statuses {
+        ...StatusFields
+      }
+      errors {
+        path
+        message
+      }
+    }
+  }
+`)
+
+export const DeleteStatusMutation = graphql(`
+  mutation DeleteStatus($id: ID!, $moveTasksTo: ID) {
+    deleteStatus(id: $id, moveTasksTo: $moveTasksTo) {
+      __typename
+      statuses {
+        ...StatusFields
+      }
+      movedTaskCount
+      errors {
+        path
+        message
+      }
+    }
+  }
+`)
+
+export const SetStatusTransitionsMutation = graphql(`
+  mutation SetStatusTransitions($id: ID!, $toStatusIds: [ID!]!) {
+    setStatusTransitions(id: $id, toStatusIds: $toStatusIds) {
+      __typename
+      statuses {
+        ...StatusFields
+      }
+      errors {
+        path
+        message
+      }
+    }
+  }
+`)
+
+export const StatusEventsSubscription = graphql(`
+  subscription StatusEvents {
+    statusEvents {
+      __typename
+      origin
+      statuses {
+        ...StatusFields
+      }
     }
   }
 `)

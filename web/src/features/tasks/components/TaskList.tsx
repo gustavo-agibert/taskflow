@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { SortMode, TaskStatus } from '@/gql/graphql'
+import type { SortMode } from '@/gql/graphql'
 import { friendlyErrorMessage } from '@/lib/errors'
 import { TasksQuery } from '../operations'
 import { SortableTaskList } from './SortableTaskList'
@@ -12,16 +12,14 @@ import { TaskItem } from './TaskItem'
 
 export const PAGE_SIZE = 25
 
-type Props = { status: TaskStatus; search: string; sort: SortMode }
+type Props = { statusId: string | null; statusName?: string; search: string; sort: SortMode }
 
-function EmptyState({ status, search }: { status: TaskStatus; search: string }) {
+function EmptyState({ statusName, search }: { statusName?: string; search: string }) {
   const [title, hint] = search
     ? [`No tasks match “${search}”`, 'Try a different word, or clear the search.']
-    : status === 'COMPLETED'
-      ? ['Nothing completed yet', 'Tick a task off and it will show up here.']
-      : status === 'PENDING'
-        ? ['All caught up', 'There is nothing left to do. Enjoy it.']
-        : ['No tasks yet', 'Add your first task above.']
+    : statusName
+      ? [`Nothing in ${statusName}`, 'Move a task here and it will show up.']
+      : ['No tasks yet', 'Add your first task above.']
   return (
     <div role="status" className="rounded-lg border border-dashed px-6 py-12 text-center">
       <p className="font-medium">{title}</p>
@@ -49,9 +47,9 @@ function LoadingRows() {
 // Infinite scroll: a sentinel below the list loads the next page as it
 // comes into view. The "Load more" button stays as a keyboard/screen-reader
 // friendly fallback (and for environments without IntersectionObserver).
-export function TaskList({ status, search, sort }: Props) {
+export function TaskList({ statusId, statusName, search, sort }: Props) {
   const { data, error, networkStatus, fetchMore, refetch } = useQuery(TasksQuery, {
-    variables: { status, search: search || null, sort, first: PAGE_SIZE },
+    variables: { statusId, search: search || null, sort, first: PAGE_SIZE },
     notifyOnNetworkStatusChange: true,
   })
   const sentinel = useRef<HTMLDivElement>(null)
@@ -109,7 +107,7 @@ export function TaskList({ status, search, sort }: Props) {
     )
   }
 
-  if (tasks.length === 0) return <EmptyState status={status} search={search} />
+  if (tasks.length === 0) return <EmptyState statusName={statusName} search={search} />
 
   return (
     <div>

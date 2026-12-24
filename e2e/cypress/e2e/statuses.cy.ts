@@ -1,0 +1,62 @@
+// Custom statuses against the real API: add one, allow a move into it,
+// move a task there with its status menu, then delete it, moving its task.
+describe("statuses", () => {
+  beforeEach(() => {
+    cy.signUpAndSignIn();
+    cy.visit("/tasks");
+    cy.findByText("No tasks yet");
+  });
+
+  it("adds a status, moves a task into it, and deletes it", () => {
+    cy.findByRole("textbox", { name: "New task title" }).type("Ship it{enter}");
+    cy.get("[data-test=task][aria-busy]").should("not.exist");
+
+    cy.findByRole("button", { name: "Manage statuses" }).click();
+    cy.findByRole("dialog", { name: "Statuses" }).within(() => {
+      cy.findByRole("textbox", { name: "New status name" }).type("Review");
+      cy.findByRole("button", { name: "Add status" }).click();
+      cy.findByRole("textbox", { name: "Name of Review" });
+      cy.findByRole("checkbox", {
+        name: "Allow moving from To do to Review",
+      }).click();
+      cy.findByRole("checkbox", {
+        name: "Allow moving from To do to Review",
+      }).should("have.attr", "aria-checked", "true");
+    });
+    cy.get("body").type("{esc}");
+
+    cy.findByRole("button", {
+      name: 'Status of "Ship it": To do. Change status',
+    }).click();
+    cy.findByRole("menuitem", { name: "Review" }).click();
+    // No moves out of Review yet: a plain badge, not a menu.
+    cy.get("[data-test=task-status]").should("have.text", "Review");
+    cy.get("[data-test=count-Review]").should("have.text", "1");
+    // Review can't go straight to Done, so the checkbox is gone.
+    cy.findByRole("checkbox", { name: /"Ship it"/ }).should("not.exist");
+
+    cy.reload(); // saved, not just optimistic
+    cy.get("[data-test=task-status]").should("have.text", "Review");
+
+    cy.findByRole("button", { name: "Manage statuses" }).click();
+    cy.findByRole("dialog", { name: "Statuses" }).within(() => {
+      cy.findByRole("button", { name: "Delete Review" }).click();
+      cy.findByText("Move its 1 task to");
+      cy.findByRole("combobox", { name: "Move tasks from Review to" }).select(
+        "Done",
+      );
+      cy.findByRole("group", { name: "Delete Review" })
+        .findByRole("button", { name: "Delete Review" })
+        .click();
+      cy.findByRole("textbox", { name: "Name of Review" }).should("not.exist");
+    });
+    cy.get("body").type("{esc}");
+
+    cy.findByRole("checkbox", { name: 'Move "Ship it" to To do' }).should(
+      "have.attr",
+      "aria-checked",
+      "true",
+    );
+    cy.get("[data-test=count-Done]").should("have.text", "1");
+  });
+});

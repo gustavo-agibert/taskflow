@@ -8,8 +8,10 @@ import { cn } from '@/lib/utils'
 import { dueLabel } from '../dates'
 import { useEditing } from '../editing'
 import { isShiftedClick } from '../shiftedClick'
+import { checkboxTarget, useStatuses } from '../statuses'
 import { PRIORITY_LABELS } from '../taskSchema'
 import { useTaskActions, type Task } from '../useTaskActions'
+import { StatusMenu } from './StatusMenu'
 import { TaskEditor } from './TaskEditor'
 
 const PRIORITY_STYLES = {
@@ -31,7 +33,11 @@ type Props = {
 
 export const TaskItem = memo(function TaskItem({ task, handle, rowProps }: Props) {
   const { editing, open: startEditing, close: stopEditing } = useEditing(task.id)
-  const { setCompleted, deleteTask } = useTaskActions()
+  const { changeStatus, deleteTask } = useTaskActions()
+  const book = useStatuses()
+  const status = book.byId.get(task.status.id)
+  // Hidden where the transitions don't allow the checkbox's move.
+  const toggleTarget = checkboxTarget(book, status)
   const pendingSave = task.id.startsWith('temp-') // optimistic, not on the server yet
   // One delete per row, however many clicks land before it re-renders.
   const deleting = useRef(false)
@@ -69,15 +75,17 @@ export const TaskItem = memo(function TaskItem({ task, handle, rowProps }: Props
       )}
     >
       {handle}
-      <Checkbox
-        checked={task.completed}
-        disabled={pendingSave}
-        onCheckedChange={(checked) => void setCompleted(task, checked === true)}
-        aria-label={
-          task.completed ? `Mark "${task.title}" as pending` : `Mark "${task.title}" as completed`
-        }
-        className="mt-0.5"
-      />
+      {toggleTarget ? (
+        <Checkbox
+          checked={task.completed}
+          disabled={pendingSave}
+          onCheckedChange={() => void changeStatus(task, toggleTarget)}
+          aria-label={`Move "${task.title}" to ${toggleTarget.name}`}
+          className="mt-0.5"
+        />
+      ) : (
+        <span aria-hidden className="size-4 shrink-0" /> // keeps titles aligned
+      )}
       <div className="min-w-0 flex-1">
         <p
           className={cn(
@@ -91,6 +99,15 @@ export const TaskItem = memo(function TaskItem({ task, handle, rowProps }: Props
           <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">{task.description}</p>
         )}
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          {status && (
+            <StatusMenu
+              task={task}
+              status={status}
+              book={book}
+              disabled={pendingSave}
+              onMove={(target) => void changeStatus(task, target)}
+            />
+          )}
           <Badge variant="outline" className={PRIORITY_STYLES[task.priority]}>
             {PRIORITY_LABELS[task.priority]}
           </Badge>

@@ -29,9 +29,9 @@ describe("accessibility", () => {
       // New tasks can't be ticked until the server has saved them.
       cy.get("[data-test=task][aria-busy]").should("not.exist");
       cy.findByRole("checkbox", {
-        name: 'Mark "Buy milk" as completed',
+        name: 'Move "Buy milk" to Done',
       }).click();
-      cy.findByRole("checkbox", { name: 'Mark "Buy milk" as pending' });
+      cy.findByRole("checkbox", { name: 'Move "Buy milk" to To do' });
       cy.checkA11y();
 
       cy.findByRole("button", { name: 'Edit "Write report"' }).click();

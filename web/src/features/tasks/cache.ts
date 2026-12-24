@@ -1,20 +1,21 @@
 import type { ApolloCache, ObservableQuery, Reference } from '@apollo/client'
-import type { SortMode, TaskStatus } from '@/gql/graphql'
+import type { SortMode } from '@/gql/graphql'
 
-// Apollo keeps one `tasks` list per (status, search, sort) combination
+// Apollo keeps one `tasks` list per (statusId, search, sort) combination
 // (see createCache). After a mutation, every cached list has to be brought
 // in line. Where the right answer is known locally we patch the list, so the
 // UI updates instantly (and optimistically). Where it isn't (e.g. where does
 // a re-opened task land in a due-date-sorted list?) the list is dropped and
 // refetched the next time it is shown, rather than guessing.
 
-type ListKey = { status: TaskStatus; search?: string | null; sort?: SortMode | null }
+type ListKey = { statusId?: string | null; search?: string | null; sort?: SortMode | null }
 
 export type TaskListChange =
   // A new or restored task, which the API puts at the top of these sorts.
-  | { kind: 'added'; ref: Reference; completed: boolean; topOf: ReadonlyArray<SortMode> }
+  | { kind: 'added'; ref: Reference; statusId: string; topOf: ReadonlyArray<SortMode> }
   | { kind: 'removed'; id: string }
-  | { kind: 'statusChanged'; id: string; completed: boolean }
+  // Moved to another status (the checkbox, the status menu, the board).
+  | { kind: 'statusChanged'; id: string; statusId: string }
   // Fields that can change a task's place in a sorted or searched list.
   | { kind: 'edited'; id: string }
   // Manual reorder: placed right after `afterId` (null = top).
@@ -30,8 +31,8 @@ export function parseListKey(storeFieldName: string): ListKey | null {
   }
 }
 
-const accepts = (status: TaskStatus, completed: boolean) =>
-  status === 'ALL' || (status === 'COMPLETED') === completed
+// A list of one status, or of all of them (no statusId).
+const accepts = (key: ListKey, statusId: string) => !key.statusId || key.statusId === statusId
 
 // Can editing a task (title, priority, due date) change its place under
 // this sort? A Record, so a new SortMode fails to compile until decided.
@@ -71,9 +72,9 @@ export function updateTaskLists(cache: ApolloCache, change: TaskListChange) {
             return key.search || (key.sort && EDIT_MAY_MOVE[key.sort]) ? DELETE : existing
 
           case 'statusChanged': {
-            const belongs = accepts(key.status, change.completed)
+            const belongs = accepts(key, change.statusId)
             if (contains(change.id)) return belongs ? existing : without(change.id)
-            // Joins a list (e.g. COMPLETED) at a position only the server knows.
+            // Joins a status's list at a position only the server knows.
             return belongs ? DELETE : existing
           }
 
@@ -104,7 +105,7 @@ export function updateTaskLists(cache: ApolloCache, change: TaskListChange) {
           }
 
           case 'added': {
-            if (!accepts(key.status, change.completed)) return existing
+            if (!accepts(key, change.statusId)) return existing
             const id = readField<string>('id', change.ref)
             if (id && contains(id)) return existing
             const atTop = !key.search && key.sort != null && change.topOf.includes(key.sort)

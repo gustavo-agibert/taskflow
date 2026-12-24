@@ -32,9 +32,9 @@ describe("live updates", () => {
           { id },
         );
         cy.findByRole("checkbox", {
-          name: 'Mark "From my phone" as pending',
+          name: 'Move "From my phone" to To do',
         }).should("have.attr", "aria-checked", "true");
-        cy.get("[data-test=count-completed]").should("have.text", "1");
+        cy.get("[data-test=count-Done]").should("have.text", "1");
 
         cy.gql(
           "mutation($id: ID!) { deleteTask(id: $id) { errors { message } } }",
