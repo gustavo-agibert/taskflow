@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { MockLink } from '@apollo/client/testing'
 import { renderApp } from '@/test/render'
@@ -60,7 +60,7 @@ const button = (name: string) => within(tour()).getByRole('button', { name })
 describe('onboarding tour', () => {
   it('opens for a viewer who has not seen it, and marks it as seen', async () => {
     const complete = completeMock()
-    renderApp('/tasks', [newUser, emptyList, counts, complete.mock])
+    const { router } = renderApp('/tasks', [newUser, emptyList, counts, complete.mock])
 
     expect(await screen.findByRole('dialog', { name: 'Welcome to TaskFlow' })).toBeVisible()
     expect(screen.getByText('Step 1 of 6')).toBeInTheDocument()
@@ -68,6 +68,15 @@ describe('onboarding tour', () => {
     // Focus starts on Next; there is no Back on the first step.
     await waitFor(() => expect(button('Next')).toHaveFocus())
     expect(within(tour()).queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
+
+    // The cache now says it was seen: the page mounting again (here via the
+    // signed-in redirect from /sign-in) doesn't bring it back.
+    await userEvent.click(button('Skip'))
+    await act(() => router.navigate('/sign-in'))
+    await screen.findByRole('heading', { name: 'Tasks' })
+    expect(router.state.location.pathname).toBe('/tasks')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(complete.result).toHaveBeenCalledTimes(1)
   })
 
   it('does not open for a viewer who has seen it', async () => {

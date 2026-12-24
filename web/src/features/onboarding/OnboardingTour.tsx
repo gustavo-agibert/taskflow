@@ -149,6 +149,8 @@ export function OnboardingTour({
         initialFocus={nextRef}
         finalFocus={returnFocus}
         onKeyDown={(event) => {
+          // Not inside a text field (none today), where arrows move the caret.
+          if ((event.target as HTMLElement).closest('input, textarea, select')) return
           if (event.key === 'ArrowRight' && step < last) go(step + 1)
           else if (event.key === 'ArrowLeft') go(step - 1)
           else return
@@ -188,6 +190,9 @@ export function OnboardingTour({
                 type="button"
                 aria-label={`Step ${index + 1}`}
                 aria-current={index === step ? 'step' : undefined}
+                // One Tab stop for the dots (the current one); the arrow keys
+                // move between steps.
+                tabIndex={index === step ? 0 : -1}
                 onClick={() => go(index)}
                 className={cn(
                   'touch-hit h-2 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 motion-safe:transition-all',

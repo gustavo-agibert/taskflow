@@ -6,7 +6,9 @@ return if Rails.env.production? && ENV["SEED_DEMO"].blank?
 demo = User.find_or_create_by!(email_address: "demo@example.com") do |user|
   user.password = user.password_confirmation = "password123"
 end
-# Reviewers should meet the welcome tour after every (re)seed or redeploy.
+# Reviewers should meet the welcome tour: it resets on every seed, and the
+# Docker entrypoint seeds on every container start (SEED_DEMO), so on a
+# free host that sleeps, every wake-up shows it again. Deliberate.
 demo.update!(onboarded_at: nil)
 
 if demo.tasks.none?
