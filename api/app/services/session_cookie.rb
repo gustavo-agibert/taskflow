@@ -36,9 +36,30 @@ class SessionCookie
     @current_session
   end
 
+  # Accounts that have signed in on this browser before (encrypted, so the
+  # list can't be read or edited). Lets a sign-in skip the per-account
+  # limit, so attackers failing from elsewhere can't lock the owner out.
+  KNOWN = :known_accounts
+  KNOWN_MAX = 5
+
+  def known_account?(email) = known_accounts.include?(account_digest(email))
+
+  def remember_account(email)
+    known = ([ account_digest(email) ] + known_accounts).uniq.first(KNOWN_MAX)
+    @cookies.encrypted[KNOWN] = {
+      value: known, expires: 1.year.from_now, httponly: true, same_site: :lax, secure: Rails.env.production?
+    }
+  end
+
   def terminate
     current_session&.destroy
     @current_session = nil
     @cookies.delete(COOKIE)
   end
+
+  private
+
+  def known_accounts = Array(@cookies.encrypted[KNOWN])
+
+  def account_digest(email) = OpenSSL::Digest::SHA256.hexdigest(email)[0, 16]
 end

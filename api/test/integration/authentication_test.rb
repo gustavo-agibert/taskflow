@@ -42,7 +42,7 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
   test "sign in sets an httpOnly, SameSite=Lax cookie backed by a session row" do
     assert_difference("Session.count", 1) { sign_in_as users(:one) }
 
-    cookie = response.headers["Set-Cookie"]
+    cookie = session_set_cookie
     assert_match(/session_id=/, cookie)
     assert_match(/httponly/i, cookie)
     assert_match(/samesite=lax/i, cookie)
@@ -115,6 +115,38 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     assert_equal "RATE_LIMITED", body.dig("errors", 0, "extensions", "code")
   end
 
+  test "signing in successfully never counts toward the limits" do
+    12.times { sign_in_as users(:one) }
+
+    sign_in_as users(:one) # would be the 13th attempt from this IP for this account
+  end
+
+  def fail_from_rotating_ips(email, times: 20)
+    times.times do |i|
+      post "/graphql", params: { query: SIGN_IN, variables: { email: email, password: "wrong-pass" } },
+                       as: :json, env: { "REMOTE_ADDR" => "10.0.1.#{i}" }
+    end
+  end
+
+  test "failures from elsewhere can't lock the owner out of a browser they've used" do
+    sign_in_as users(:one) # this browser now knows the account
+    graphql("mutation { signOut { errors { message } } }")
+    cookies.delete(:session_id)
+    known = cookies[:known_accounts]
+
+    fail_from_rotating_ips(users(:one).email_address)
+    cookies[:known_accounts] = known
+
+    sign_in_as users(:one)
+  end
+
+  test "the public demo account can't be locked out by failures from elsewhere" do
+    demo = User.create!(email_address: "demo@example.com", password: "password123")
+    fail_from_rotating_ips(demo.email_address)
+
+    sign_in_as demo, password: "password123"
+  end
+
   test "sign-ups are rate limited per IP" do
     10.times { |i| graphql(SIGN_UP, variables: { email: "new#{i}@example.com", password: "s3cret-pass", confirmation: "s3cret-pass" }) }
 
@@ -154,10 +186,13 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # Sign-in sets two cookies (session, known accounts): the session's line.
+  def session_set_cookie = Array(response.headers["Set-Cookie"]).flat_map { _1.split("\n") }.find { _1.start_with?("session_id=") }
+
   test "the session cookie expires with the session" do
     sign_in_as users(:one)
 
-    assert_match(/expires=/i, response.headers["Set-Cookie"])
+    assert_match(/expires=/i, session_set_cookie)
   end
 
   test "rejects non-JSON requests (CSRF guard)" do
