@@ -14,10 +14,11 @@ import type { TypedDocumentNode as DocumentNode } from '@graphql-typed-document-
  * Learn more about it here: https://the-guild.dev/graphql/codegen/plugins/presets/preset-client#reducing-bundle-size
  */
 type Documents = {
-    "\n  query Me {\n    me {\n      id\n      emailAddress\n      sortMode\n    }\n  }\n": typeof types.MeDocument,
+    "\n  query Me {\n    me {\n      id\n      emailAddress\n      sortMode\n      onboarded\n    }\n  }\n": typeof types.MeDocument,
     "\n  mutation SignUp($emailAddress: String!, $password: String!, $passwordConfirmation: String!) {\n    signUp(\n      emailAddress: $emailAddress\n      password: $password\n      passwordConfirmation: $passwordConfirmation\n    ) {\n      user {\n        id\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.SignUpDocument,
-    "\n  mutation SignIn($emailAddress: String!, $password: String!) {\n    signIn(emailAddress: $emailAddress, password: $password) {\n      user {\n        id\n        emailAddress\n        sortMode\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.SignInDocument,
+    "\n  mutation SignIn($emailAddress: String!, $password: String!) {\n    signIn(emailAddress: $emailAddress, password: $password) {\n      user {\n        id\n        emailAddress\n        sortMode\n        onboarded\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.SignInDocument,
     "\n  mutation SignOut {\n    signOut {\n      success\n    }\n  }\n": typeof types.SignOutDocument,
+    "\n  mutation CompleteOnboarding {\n    completeOnboarding {\n      user {\n        id\n        onboarded\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": typeof types.CompleteOnboardingDocument,
     "\n  query List($statusId: ID, $search: String, $sort: SortMode) {\n    tasks(statusId: $statusId, search: $search, sort: $sort) {\n      edges {\n        cursor\n        node {\n          id\n          completed\n        }\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n    }\n  }\n": typeof types.ListDocument,
     "\n        fragment New on Task {\n          id\n          completed\n        }\n      ": typeof types.NewFragmentDoc,
     "\n        fragment S on Task {\n          id\n          completed\n        }\n      ": typeof types.SFragmentDoc,
@@ -45,10 +46,11 @@ type Documents = {
     "\n  subscription Other {\n    taskEvents {\n      kind\n    }\n  }\n": typeof types.OtherDocument,
 };
 const documents: Documents = {
-    "\n  query Me {\n    me {\n      id\n      emailAddress\n      sortMode\n    }\n  }\n": types.MeDocument,
+    "\n  query Me {\n    me {\n      id\n      emailAddress\n      sortMode\n      onboarded\n    }\n  }\n": types.MeDocument,
     "\n  mutation SignUp($emailAddress: String!, $password: String!, $passwordConfirmation: String!) {\n    signUp(\n      emailAddress: $emailAddress\n      password: $password\n      passwordConfirmation: $passwordConfirmation\n    ) {\n      user {\n        id\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.SignUpDocument,
-    "\n  mutation SignIn($emailAddress: String!, $password: String!) {\n    signIn(emailAddress: $emailAddress, password: $password) {\n      user {\n        id\n        emailAddress\n        sortMode\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.SignInDocument,
+    "\n  mutation SignIn($emailAddress: String!, $password: String!) {\n    signIn(emailAddress: $emailAddress, password: $password) {\n      user {\n        id\n        emailAddress\n        sortMode\n        onboarded\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.SignInDocument,
     "\n  mutation SignOut {\n    signOut {\n      success\n    }\n  }\n": types.SignOutDocument,
+    "\n  mutation CompleteOnboarding {\n    completeOnboarding {\n      user {\n        id\n        onboarded\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n": types.CompleteOnboardingDocument,
     "\n  query List($statusId: ID, $search: String, $sort: SortMode) {\n    tasks(statusId: $statusId, search: $search, sort: $sort) {\n      edges {\n        cursor\n        node {\n          id\n          completed\n        }\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n    }\n  }\n": types.ListDocument,
     "\n        fragment New on Task {\n          id\n          completed\n        }\n      ": types.NewFragmentDoc,
     "\n        fragment S on Task {\n          id\n          completed\n        }\n      ": types.SFragmentDoc,
@@ -93,7 +95,7 @@ export function graphql(source: string): unknown;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query Me {\n    me {\n      id\n      emailAddress\n      sortMode\n    }\n  }\n"): (typeof documents)["\n  query Me {\n    me {\n      id\n      emailAddress\n      sortMode\n    }\n  }\n"];
+export function graphql(source: "\n  query Me {\n    me {\n      id\n      emailAddress\n      sortMode\n      onboarded\n    }\n  }\n"): (typeof documents)["\n  query Me {\n    me {\n      id\n      emailAddress\n      sortMode\n      onboarded\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -101,11 +103,15 @@ export function graphql(source: "\n  mutation SignUp($emailAddress: String!, $pa
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation SignIn($emailAddress: String!, $password: String!) {\n    signIn(emailAddress: $emailAddress, password: $password) {\n      user {\n        id\n        emailAddress\n        sortMode\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"): (typeof documents)["\n  mutation SignIn($emailAddress: String!, $password: String!) {\n    signIn(emailAddress: $emailAddress, password: $password) {\n      user {\n        id\n        emailAddress\n        sortMode\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"];
+export function graphql(source: "\n  mutation SignIn($emailAddress: String!, $password: String!) {\n    signIn(emailAddress: $emailAddress, password: $password) {\n      user {\n        id\n        emailAddress\n        sortMode\n        onboarded\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"): (typeof documents)["\n  mutation SignIn($emailAddress: String!, $password: String!) {\n    signIn(emailAddress: $emailAddress, password: $password) {\n      user {\n        id\n        emailAddress\n        sortMode\n        onboarded\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation SignOut {\n    signOut {\n      success\n    }\n  }\n"): (typeof documents)["\n  mutation SignOut {\n    signOut {\n      success\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation CompleteOnboarding {\n    completeOnboarding {\n      user {\n        id\n        onboarded\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"): (typeof documents)["\n  mutation CompleteOnboarding {\n    completeOnboarding {\n      user {\n        id\n        onboarded\n      }\n      errors {\n        path\n        message\n      }\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

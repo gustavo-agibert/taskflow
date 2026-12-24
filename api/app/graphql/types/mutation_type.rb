@@ -22,5 +22,6 @@ module Types
     field :set_status_transitions, mutation: Mutations::SetStatusTransitions
 
     field :update_preferences, mutation: Mutations::UpdatePreferences
+    field :complete_onboarding, mutation: Mutations::CompleteOnboarding
   end
 end

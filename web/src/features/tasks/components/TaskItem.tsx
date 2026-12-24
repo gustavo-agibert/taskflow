@@ -11,15 +11,9 @@ import { isShiftedClick } from '../shiftedClick'
 import { checkboxTarget, useStatuses } from '../statuses'
 import { PRIORITY_LABELS } from '../taskSchema'
 import { useTaskActions, type Task } from '../useTaskActions'
+import { PRIORITY_STYLES } from '../priorityStyles'
 import { StatusMenu } from './StatusMenu'
 import { TaskEditor } from './TaskEditor'
-
-const PRIORITY_STYLES = {
-  HIGH: 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300',
-  MEDIUM:
-    'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300',
-  LOW: 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400',
-} as const
 
 // Memoized: Apollo keeps unchanged task objects referentially stable, so a
 // change to one task re-renders only that row.

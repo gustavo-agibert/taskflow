@@ -1,9 +1,12 @@
-import { KanbanIcon, KeyboardIcon, ListIcon, Settings2Icon } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
+import { CircleHelpIcon, KanbanIcon, KeyboardIcon, ListIcon, Settings2Icon } from 'lucide-react'
+import { useMutation } from '@apollo/client/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ThemeMenu } from '@/components/ThemeMenu'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { CompleteOnboardingMutation } from '@/features/auth/operations'
 import { useSession, useSignOut } from '@/features/auth/useSession'
+import { OnboardingTour } from '@/features/onboarding/OnboardingTour'
 import { LiveIndicator } from './components/LiveIndicator'
 import { LiveSync } from './components/LiveSync'
 import { ManageStatusesDialog } from './components/ManageStatusesDialog'
@@ -37,6 +40,18 @@ function TasksPageContent() {
   const current = requested && book.loaded && !book.byId.has(requested) ? null : requested
   const [helpOpen, setHelpOpen] = useState(false)
   const [statusesOpen, setStatusesOpen] = useState(false)
+  // The welcome tour opens by itself until the user has seen it once.
+  const [tourOpen, setTourOpen] = useState(() => user?.onboarded === false)
+  const helpButton = useRef<HTMLButtonElement>(null)
+  const [completeOnboarding] = useMutation(CompleteOnboardingMutation)
+  const needsOnboarding = user?.onboarded === false
+  useEffect(() => {
+    // Marked as seen as soon as it opens, so a reload doesn't show it again.
+    // The response updates `me.onboarded` in the cache. Idempotent on the
+    // server, so a repeat (StrictMode) is harmless; a failure only means
+    // the tour shows again next time.
+    if (needsOnboarding) completeOnboarding().catch(() => {})
+  }, [needsOnboarding, completeOnboarding])
   const filters = useMemo(
     () => (board ? [] : [null, ...book.statuses.map((s) => s.id)]),
     [board, book.statuses],
@@ -52,7 +67,15 @@ function TasksPageContent() {
   return (
     <div className="min-h-svh">
       <LiveSync />
-      <ShortcutsDialog open={helpOpen} onOpenChange={setHelpOpen} />
+      <ShortcutsDialog
+        open={helpOpen}
+        onOpenChange={setHelpOpen}
+        onTakeTour={() => {
+          setHelpOpen(false)
+          setTourOpen(true)
+        }}
+      />
+      <OnboardingTour open={tourOpen} onOpenChange={setTourOpen} returnFocus={helpButton} />
       <ManageStatusesDialog open={statusesOpen} onOpenChange={setStatusesOpen} book={book} />
       <header className="border-b">
         {/* One fixed width (max-w-7xl) for the header and the page, in both views,
@@ -64,6 +87,17 @@ function TasksPageContent() {
             <span className="text-muted-foreground truncate text-sm" data-test="current-user">
               {user.emailAddress}
             </span>
+            <Button
+              ref={helpButton}
+              variant="ghost"
+              size="icon"
+              aria-label="Help and tour"
+              title="Help and tour"
+              onClick={() => setTourOpen(true)}
+              className="shrink-0"
+            >
+              <CircleHelpIcon aria-hidden />
+            </Button>
             <Button
               variant="ghost"
               size="icon"

@@ -1,3 +1,4 @@
+import { CircleHelpIcon } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -5,6 +6,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Kbd } from '@/components/ui/kbd'
 import { Label } from '@/components/ui/label'
@@ -13,9 +15,11 @@ import { SHORTCUTS, shortcutsSetting } from '../useShortcuts'
 export function ShortcutsDialog({
   open,
   onOpenChange,
+  onTakeTour,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onTakeTour: () => void
 }) {
   const enabled = shortcutsSetting.use() === 'on'
 
@@ -52,6 +56,10 @@ export function ShortcutsDialog({
             Off: the keyboard button in the header still opens this list.
           </p>
         )}
+        <Button variant="link" className="justify-self-start px-0" onClick={onTakeTour}>
+          <CircleHelpIcon aria-hidden />
+          Take the tour
+        </Button>
       </DialogContent>
     </Dialog>
   )
