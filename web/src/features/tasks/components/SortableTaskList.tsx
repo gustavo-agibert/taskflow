@@ -129,7 +129,7 @@ export function SortableTaskList({ tasks, onDraggingChange }: Props) {
       }}
     >
       <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-        <ul aria-label="Tasks" className="space-y-1">
+        <ul aria-label="Tasks" className="divide-y border-y">
           {tasks.map((task) => (
             <SortableTask key={task.id} task={task} />
           ))}
