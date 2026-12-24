@@ -10,6 +10,12 @@ module Mutations
 
     private
 
+    # A list longer than any user's statuses: refused as data, like every
+    # other failure here, before any per-id work.
+    def too_many!(path)
+      throw :failed, failure(path, "At most #{Status::MAX_PER_USER} statuses")
+    end
+
     def find_status!(id, path: "id")
       found = current_user.statuses.find_by(id: TaskflowSchema.decode_id(id, "Status"))
       found or throw(:failed, failure(path, "Status not found"))

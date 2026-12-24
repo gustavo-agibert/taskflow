@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_24_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -60,10 +60,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_120000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.bigint "status_id", null: false
+    t.index "user_id, COALESCE(due_on, '9999-12-31'::date), priority DESC, id", name: "index_tasks_on_user_due_kept", where: "(discarded_at IS NULL)"
+    t.index "user_id, priority DESC, COALESCE(due_on, '9999-12-31'::date), id", name: "index_tasks_on_user_priority_kept", where: "(discarded_at IS NULL)"
     t.index ["description"], name: "index_tasks_on_description", opclass: :gin_trgm_ops, using: :gin
     t.index ["discarded_at"], name: "index_tasks_on_discarded_at", where: "(discarded_at IS NOT NULL)"
     t.index ["status_id"], name: "index_tasks_on_status_id"
     t.index ["title"], name: "index_tasks_on_title", opclass: :gin_trgm_ops, using: :gin
+    t.index ["user_id", "created_at", "id"], name: "index_tasks_on_user_newest_kept", order: { created_at: :desc, id: :desc }, where: "(discarded_at IS NULL)"
     t.index ["user_id", "position"], name: "index_tasks_on_user_and_position_kept", where: "(discarded_at IS NULL)"
     t.index ["user_id", "status_id"], name: "index_tasks_on_user_and_status_id_kept", where: "(discarded_at IS NULL)"
   end

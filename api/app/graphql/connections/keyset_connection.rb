@@ -41,8 +41,11 @@ module Connections
 
     def keys = Task::SORT_KEYS.fetch(sort_mode)
 
-    # (k1 > v1) OR (k1 = v1 AND k2 > v2) OR ... with each key's direction.
-    # Written out instead of a row comparison because directions are mixed.
+    # k1 >= v1 AND ((k1 > v1) OR (k1 = v1 AND k2 > v2) OR ...), with each
+    # key's direction. Written out instead of a row comparison because
+    # directions are mixed. The leading k1 bound is redundant logically, but
+    # it is what lets Postgres start the index scan at the cursor (a range
+    # seek) instead of reading every earlier row and filtering them out.
     def after_condition
       values = after_values
       clauses = []
@@ -54,7 +57,9 @@ module Connections
         binds.concat(values.first(i + 1))
       end
 
-      [ clauses.join(" OR "), *binds ]
+      first = keys.first
+      bound = "#{first.sql} #{first.direction == :asc ? ">=" : "<="} ?"
+      [ "#{bound} AND (#{clauses.join(" OR ")})", values.first, *binds ]
     end
 
     def after_values

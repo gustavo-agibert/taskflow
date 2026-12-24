@@ -7,6 +7,7 @@ module Mutations
 
     def resolve(ids:)
       locked do
+        too_many!("ids") if ids.size > Status::MAX_PER_USER
         raw = ids.map { TaskflowSchema.decode_id(_1, "Status") }
         current = current_user.statuses.pluck(:id).map(&:to_s)
         unless raw.none?(&:nil?) && raw.sort == current.sort

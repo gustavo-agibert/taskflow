@@ -17,7 +17,7 @@ import type { StatusColor, StatusKind } from '@/gql/graphql'
 import { friendlyErrorMessage } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import { TaskCountsQuery } from '../operations'
-import { colorLabel, STATUS_COLORS, type Status, type StatusBook } from '../statuses'
+import { colorLabel, MAX_STATUSES, STATUS_COLORS, type Status, type StatusBook } from '../statuses'
 import { type StatusResult, useStatusActions } from '../useStatusActions'
 import { StatusDot } from './StatusDot'
 
@@ -62,7 +62,7 @@ export function ManageStatusesDialog({
         {open && (
           <>
             <StatusRows book={book} />
-            <NewStatusForm />
+            <NewStatusForm full={book.statuses.length >= MAX_STATUSES} />
             <TransitionsGrid book={book} />
           </>
         )}
@@ -281,7 +281,7 @@ function DeleteStatus({
   )
 }
 
-function NewStatusForm() {
+function NewStatusForm({ full }: { full: boolean }) {
   const { createStatus } = useStatusActions()
   const [name, setName] = useState('')
   const [kind, setKind] = useState<StatusKind>('OPEN')
@@ -329,9 +329,14 @@ function NewStatusForm() {
           </option>
         ))}
       </NativeSelect>
-      <Button type="submit" size="sm" disabled={!name.trim()}>
+      <Button type="submit" size="sm" disabled={full || !name.trim()}>
         Add status
       </Button>
+      {full && (
+        <p className="text-muted-foreground w-full text-sm">
+          You have the most statuses allowed ({MAX_STATUSES}). Delete one to add another.
+        </p>
+      )}
     </form>
   )
 }
