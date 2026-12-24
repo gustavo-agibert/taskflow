@@ -106,10 +106,12 @@ describe('statuses in the list', () => {
     const nav = within(await screen.findByRole('navigation', { name: 'Filter tasks' }))
     expect(await main().findByText('Buy milk')).toBeInTheDocument()
 
-    await userEvent.click(nav.getByRole('link', { name: /In progress/ }))
-    // The old list stays (no skeleton), marked busy and inert.
-    const old = main().getByText('Buy milk').closest('[aria-busy]')!
+    await userEvent.click(await nav.findByRole('link', { name: /In progress/ }))
+    // The old list stays (no skeleton), marked busy and inert, and says so.
+    const old = main().getByText('Buy milk').closest('[aria-busy]')
+    expect(old).not.toBeNull()
     expect(old).toHaveAttribute('inert')
+    expect(main().getByRole('status')).toHaveTextContent('Loading tasks…')
     expect(main().queryByRole('status', { name: 'Loading tasks' })).not.toBeInTheDocument()
 
     await waitFor(() => expect(main().queryByText('Buy milk')).not.toBeInTheDocument())
@@ -468,6 +470,8 @@ describe('managing statuses', () => {
         result: statusPayload('updateStatus', doingDone),
       },
     ])
+    // The question needs the count: wait for it before changing the kind.
+    await screen.findByRole('link', { name: /In progress\s*2/ })
     const dialog = await open()
     const kind = dialog.getByRole('combobox', { name: 'Kind of In progress' })
 

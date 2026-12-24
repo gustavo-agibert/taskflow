@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import type { SortMode } from '@/gql/graphql'
 import { friendlyErrorMessage } from '@/lib/errors'
 import { TasksQuery } from '../operations'
+import { useStaleWhileLoading } from '../staleWhileLoading'
 import { SortableTaskList } from './SortableTaskList'
 import { TaskItem } from './TaskItem'
 
@@ -48,17 +49,22 @@ function LoadingRows() {
 // comes into view. The "Load more" button stays as a keyboard/screen-reader
 // friendly fallback (and for environments without IntersectionObserver).
 export function TaskList({ statusId, statusName, search, sort }: Props) {
-  const { data, previousData, error, networkStatus, fetchMore, refetch } = useQuery(TasksQuery, {
-    variables: { statusId, search: search || null, sort, first: PAGE_SIZE },
+  const variables = { statusId, search: search || null, sort, first: PAGE_SIZE }
+  const {
+    data: fresh,
+    error,
+    networkStatus,
+    fetchMore,
+    refetch,
+  } = useQuery(TasksQuery, {
+    variables,
     notifyOnNetworkStatusChange: true,
   })
+  // Another filter/search/sort loading: the last list stays, dimmed and inert.
+  const { data, stale } = useStaleWhileLoading(fresh, error, variables)
   const sentinel = useRef<HTMLDivElement>(null)
 
-  // Switching to a filter or search not loaded yet: keep the list on screen
-  // (dimmed and inactive) until the new one arrives, rather than swapping
-  // in a short skeleton that makes the page shrink and jump.
-  const stale = !data && !error && !!previousData
-  const connection = (data ?? (error ? undefined : previousData))?.tasks
+  const connection = data?.tasks
   // Relay connections allow null edges/nodes in the schema; the API never sends them.
   const tasks = connection?.edges?.flatMap((edge) => (edge?.node ? [edge.node] : [])) ?? []
   const loadingMore = networkStatus === NetworkStatus.fetchMore
@@ -68,7 +74,7 @@ export function TaskList({ statusId, statusName, search, sort }: Props) {
   // No page loads mid-drag: the list would change under the pointer.
   const dragging = useRef(false)
   const loadMore = () => {
-    if (loadingMore || !hasMore || dragging.current) return
+    if (stale || loadingMore || !hasMore || dragging.current) return
     fetchMore({ variables: { after: endCursor } }).catch((e) =>
       toast.error(`Couldn't load more tasks. ${friendlyErrorMessage(e)}`),
     )
@@ -90,7 +96,8 @@ export function TaskList({ statusId, statusName, search, sort }: Props) {
     )
     observer.observe(node)
     return () => observer.disconnect()
-  }, [hasMore, endCursor])
+    // `stale`: the sentinel is a new node after a stale period.
+  }, [hasMore, endCursor, stale])
 
   if (!connection) {
     if (error) {
@@ -111,6 +118,8 @@ export function TaskList({ statusId, statusName, search, sort }: Props) {
     )
   }
 
+  // An empty previous result isn't worth keeping (an empty state for the
+  // wrong filter): the skeleton shows instead.
   if (tasks.length === 0) {
     if (stale)
       return (
@@ -127,6 +136,11 @@ export function TaskList({ statusId, statusName, search, sort }: Props) {
       inert={stale}
       className={stale ? 'opacity-60 transition-opacity' : undefined}
     >
+      {stale && (
+        <span role="status" className="sr-only">
+          Loading tasks…
+        </span>
+      )}
       {sort === 'MANUAL' ? (
         <SortableTaskList
           tasks={tasks}
