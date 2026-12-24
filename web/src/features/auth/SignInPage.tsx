@@ -32,7 +32,7 @@ export function SignInPage() {
     register,
     handleSubmit,
     setError,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, submitCount },
   } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { emailAddress: state?.email ?? '' },
@@ -66,7 +66,8 @@ export function SignInPage() {
       }
     >
       <form onSubmit={onSubmit} noValidate className="space-y-4" data-test="sign-in-form">
-        {state?.notice && (
+        {/* "Account created" is about arriving here: gone once they try. */}
+        {state?.notice && submitCount === 0 && (
           <p role="status" className="bg-muted rounded-md px-3 py-2 text-sm">
             {state.notice}
           </p>

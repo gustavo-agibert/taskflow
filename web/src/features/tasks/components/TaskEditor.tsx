@@ -62,16 +62,16 @@ export function TaskEditor({ task, onDone }: { task: Task; onDone: () => void })
         <Textarea id={`description-${task.id}`} rows={3} {...register('description')} />
       </div>
       <div className="flex flex-wrap items-end gap-3">
-        <label className="space-y-2 text-sm font-medium">
-          <span className="block">Priority</span>
-          <NativeSelect {...register('priority')}>
+        <div className="space-y-2">
+          <Label htmlFor={`priority-${task.id}`}>Priority</Label>
+          <NativeSelect id={`priority-${task.id}`} {...register('priority')}>
             {Object.entries(PRIORITY_LABELS).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
             ))}
           </NativeSelect>
-        </label>
+        </div>
         <FormField label="Due date" type="date" className="w-auto" {...register('dueOn')} />
         <div className="ml-auto flex gap-2">
           <Button type="button" variant="ghost" onClick={onDone}>

@@ -54,11 +54,22 @@ export function ManageStatusesDialog({
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Statuses</DialogTitle>
-          <DialogDescription>
-            Tasks in a done status count as completed. New tasks start in the default open status;
-            the checkbox moves a task to the default done status and back.
-          </DialogDescription>
+          <DialogDescription>Tasks in a done status count as completed.</DialogDescription>
         </DialogHeader>
+        {/* What the star means, in words (it used to be only a label for
+            screen readers). */}
+        <div
+          data-test="default-legend"
+          className="bg-muted/50 flex gap-2.5 rounded-lg px-3 py-2.5 text-sm"
+        >
+          <StarIcon aria-hidden className="mt-0.5 size-4 shrink-0 fill-current text-amber-500" />
+          <p>
+            <span className="font-medium">Defaults:</span> new tasks start in the default{' '}
+            <span className="font-medium">open</span> status, and ticking a task's checkbox moves it
+            to the default <span className="font-medium">done</span> status (unticking moves it
+            back). Each kind has one; click a status's star to make it the default.
+          </p>
+        </div>
         {open && (
           <>
             <StatusRows book={book} />
@@ -101,72 +112,88 @@ function StatusRows({ book }: { book: StatusBook }) {
       </h3>
       <ul className="space-y-2">
         {statuses.map((status, index) => (
-          <li key={status.id} data-test="status-row" className="flex flex-wrap items-center gap-2">
-            <div className="flex">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Move ${status.name} up`}
-                disabled={index === 0}
-                onClick={() => move(status, -1)}
-              >
-                <ArrowUpIcon />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Move ${status.name} down`}
-                disabled={index === statuses.length - 1}
-                onClick={() => move(status, 1)}
-              >
-                <ArrowDownIcon />
-              </Button>
-            </div>
-            <StatusDot status={status} />
-            {/* Keyed by name: a rename made elsewhere resets the field, so
+          // Phones: order and name on one line, the settings below it.
+          <li
+            key={status.id}
+            data-test="status-row"
+            className="flex flex-wrap items-center gap-x-2 gap-y-1.5 max-sm:border-b max-sm:pb-3 max-sm:last:border-b-0"
+          >
+            <div className="flex min-w-0 basis-full items-center gap-2 sm:flex-1 sm:basis-auto">
+              <div className="flex">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Move ${status.name} up`}
+                  disabled={index === 0}
+                  onClick={() => move(status, -1)}
+                >
+                  <ArrowUpIcon />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Move ${status.name} down`}
+                  disabled={index === statuses.length - 1}
+                  onClick={() => move(status, 1)}
+                >
+                  <ArrowDownIcon />
+                </Button>
+              </div>
+              <StatusDot status={status} />
+              {/* Keyed by name: a rename made elsewhere resets the field, so
                 leaving it can't save the old name back. */}
-            <NameInput key={status.name} status={status} />
-            <NativeSelect
-              aria-label={`Color of ${status.name}`}
-              value={status.color}
-              onChange={(e) =>
-                void attempt(() => updateStatus(status, { color: e.target.value as StatusColor }))
-              }
-            >
-              {STATUS_COLORS.map((color) => (
-                <option key={color} value={color}>
-                  {colorLabel(color)}
-                </option>
-              ))}
-            </NativeSelect>
-            <NativeSelect
-              aria-label={`Kind of ${status.name}`}
-              value={status.kind}
-              disabled={status.isDefault}
-              title={status.isDefault ? 'Make another status the default first' : undefined}
-              onChange={(e) => changeKind(status, e.target.value as StatusKind)}
-            >
-              {KINDS.map(({ value, label }) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </NativeSelect>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-pressed={status.isDefault}
-              aria-label={
-                status.isDefault
-                  ? `${status.name} is the default ${status.kind === 'DONE' ? 'done' : 'open'} status`
-                  : `Make ${status.name} the default ${status.kind === 'DONE' ? 'done' : 'open'} status`
-              }
-              disabled={status.isDefault}
-              onClick={() => void attempt(() => updateStatus(status, { isDefault: true }))}
-            >
-              <StarIcon className={cn(status.isDefault && 'fill-current text-amber-500')} />
-            </Button>
-            <DeleteStatus status={status} book={book} count={countOf(status)} />
+              <NameInput key={status.name} status={status} />
+            </div>
+            <div className="flex items-center gap-2 max-sm:pl-16">
+              <NativeSelect
+                aria-label={`Color of ${status.name}`}
+                value={status.color}
+                onChange={(e) =>
+                  void attempt(() => updateStatus(status, { color: e.target.value as StatusColor }))
+                }
+              >
+                {STATUS_COLORS.map((color) => (
+                  <option key={color} value={color}>
+                    {colorLabel(color)}
+                  </option>
+                ))}
+              </NativeSelect>
+              <NativeSelect
+                aria-label={`Kind of ${status.name}`}
+                value={status.kind}
+                disabled={status.isDefault}
+                title={status.isDefault ? 'Make another status the default first' : undefined}
+                onChange={(e) => changeKind(status, e.target.value as StatusKind)}
+              >
+                {KINDS.map(({ value, label }) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </NativeSelect>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-pressed={status.isDefault}
+                aria-label={
+                  status.isDefault
+                    ? `${status.name} is the default ${status.kind === 'DONE' ? 'done' : 'open'} status`
+                    : `Make ${status.name} the default ${status.kind === 'DONE' ? 'done' : 'open'} status`
+                }
+                title={
+                  status.isDefault
+                    ? `Default ${status.kind === 'DONE' ? 'done' : 'open'} status`
+                    : `Make default ${status.kind === 'DONE' ? 'done' : 'open'} status`
+                }
+                disabled={status.isDefault}
+                // Disabled buttons don't show a tooltip: keep the default's readable.
+                className="disabled:pointer-events-auto disabled:opacity-100"
+                onClick={() => void attempt(() => updateStatus(status, { isDefault: true }))}
+              >
+                <StarIcon className={cn(status.isDefault && 'fill-current text-amber-500')} />
+              </Button>
+              <DeleteStatus status={status} book={book} count={countOf(status)} />
+            </div>
           </li>
         ))}
       </ul>
@@ -304,7 +331,7 @@ function NewStatusForm({ full }: { full: boolean }) {
         placeholder="Add a status…"
         value={name}
         maxLength={50}
-        className="h-8 w-40 flex-1"
+        className="h-8 w-40 flex-1 max-sm:basis-full"
         onChange={(e) => setName(e.target.value)}
       />
       <NativeSelect

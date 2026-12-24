@@ -1,3 +1,4 @@
+import { type RefObject, useRef } from 'react'
 import { CircleHelpIcon } from 'lucide-react'
 import {
   Dialog,
@@ -16,18 +17,25 @@ export function ShortcutsDialog({
   open,
   onOpenChange,
   onTakeTour,
+  returnFocus,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onTakeTour: () => void
+  returnFocus?: RefObject<HTMLElement | null>
 }) {
+  // Focus starts on the heading: on the first control (the checkbox), a
+  // Space right after "?" would turn every shortcut off.
+  const title = useRef<HTMLHeadingElement>(null)
   const enabled = shortcutsSetting.use() === 'on'
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent initialFocus={title} finalFocus={returnFocus}>
         <DialogHeader>
-          <DialogTitle>Keyboard shortcuts</DialogTitle>
+          <DialogTitle ref={title} tabIndex={-1} className="outline-none">
+            Keyboard shortcuts
+          </DialogTitle>
           <DialogDescription>
             Work anywhere on the page, except while typing in a field.
           </DialogDescription>
@@ -36,9 +44,16 @@ export function ShortcutsDialog({
           {SHORTCUTS.map(({ keys, label }) => (
             <div key={label} className="contents">
               <dt>
-                {keys.map((key) => (
-                  <Kbd key={key}>{key}</Kbd>
-                ))}
+                {keys.map((key) =>
+                  // A range ("2 – 9"): the dash is text, not a key.
+                  key === '–' ? (
+                    <span key={key} aria-label="to" className="text-muted-foreground px-1">
+                      –
+                    </span>
+                  ) : (
+                    <Kbd key={key}>{key}</Kbd>
+                  ),
+                )}
               </dt>
               <dd className="text-muted-foreground">{label}</dd>
             </div>

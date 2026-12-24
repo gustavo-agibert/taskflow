@@ -106,7 +106,13 @@ export function TaskBoard({ search, sort }: { search: string; sort: SortMode }) 
     const { task } = active.data.current as DragData
     const current = book.byId.get(task.status.id)
     const target = over && book.byId.get(String(over.id))
-    if (!target || target.id === task.status.id || !canMove(current, target)) return
+    if (!target || target.id === task.status.id) return
+    if (!canMove(current, target)) {
+      toast.error(`A task in ${current?.name ?? 'this status'} can't move to ${target.name}.`, {
+        description: 'Allowed moves are set in Manage statuses.',
+      })
+      return
+    }
     void changeStatus(task, target)
     focusAfterDrop(task.id, target.id)
   }
@@ -138,7 +144,7 @@ export function TaskBoard({ search, sort }: { search: string; sort: SortMode }) 
       <div
         role="region"
         aria-label="Board"
-        className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-4 sm:snap-none"
+        className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-4 sm:snap-none"
       >
         {book.statuses.map((status) => (
           <BoardColumn
@@ -187,12 +193,14 @@ const BoardColumn = memo(function BoardColumn({
   origin,
 }: ColumnProps) {
   const collapsed = useCollapsed(status.id, status.kind === 'DONE')
-  const { setNodeRef, isOver } = useDroppable({ id: status.id, disabled: !allowed })
+  // Refused columns stay drop targets (dimmed, no highlight), so a drop
+  // there can say why it was refused instead of silently snapping back.
+  const { setNodeRef, isOver } = useDroppable({ id: status.id, data: { allowed } })
 
   const frame = cn(
     'bg-muted/50 flex shrink-0 snap-start flex-col rounded-lg border transition-[opacity,box-shadow]',
     dragging && !allowed && !origin && 'opacity-40',
-    isOver && 'ring-primary ring-2',
+    isOver && allowed && 'ring-primary ring-2',
   )
   const countBadge = count !== undefined && (
     <span

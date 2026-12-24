@@ -71,7 +71,7 @@ export function TaskFilters({
                 {label}
                 {count !== undefined && (
                   <span
-                    className="text-muted-foreground text-xs tabular-nums"
+                    className="text-foreground/70 text-xs tabular-nums"
                     data-test={`count-${status ? status.name : 'all'}`}
                   >
                     {count}
