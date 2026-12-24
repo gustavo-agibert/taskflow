@@ -7,6 +7,7 @@ export const SHORTCUTS = [
   { keys: ['/'], label: 'Search' },
   { keys: ['1'], label: 'Show all' },
   { keys: ['2', '–', '9'], label: 'Show a status, in tab order' },
+  { keys: ['b'], label: 'Switch between list and board' },
   { keys: ['?'], label: 'Show these shortcuts' },
   { keys: ['Esc'], label: 'Cancel editing, close dialogs' },
 ] as const
@@ -48,9 +49,12 @@ function focus(id: string) {
 // filters: what 1–9 switch to, in order (null = all).
 export function useShortcuts({
   onHelp,
+  onToggleView,
   filters,
 }: {
   onHelp: () => void
+  onToggleView: () => void
+  // Empty on the board, where the number keys do nothing.
   filters: ReadonlyArray<string | null>
 }) {
   const [, setParams] = useSearchParams()
@@ -62,6 +66,7 @@ export function useShortcuts({
       if (event.key.toLowerCase() === 'n') handled = focus('new-task-title')
       else if (event.key === '/') handled = focus('task-search')
       else if (event.key === '?') onHelp()
+      else if (event.key.toLowerCase() === 'b') onToggleView()
       else if (/^[1-9]$/.test(event.key) && Number(event.key) <= filters.length) {
         const status = filters[Number(event.key) - 1]
         setParams((params) => {
@@ -76,5 +81,5 @@ export function useShortcuts({
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onHelp, setParams, filters])
+  }, [onHelp, onToggleView, setParams, filters])
 }

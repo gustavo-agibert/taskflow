@@ -8,15 +8,17 @@ import { useSearchParams } from 'react-router'
 export function useListParams() {
   const [params, setParams] = useSearchParams()
   const statusId = params.get('status') || null
+  // ?view=board shows the board; anything else, the list.
+  const view: 'list' | 'board' = params.get('view') === 'board' ? 'board' : 'list'
   const search = params.get('q') ?? ''
 
   const update = useCallback(
-    (changes: { status?: string | null; q?: string }) =>
+    (changes: { status?: string | null; q?: string; view?: 'list' | 'board' }) =>
       setParams(
         (current) => {
           const next = new URLSearchParams(current)
           for (const [key, value] of Object.entries(changes)) {
-            if (!value) next.delete(key)
+            if (!value || (key === 'view' && value === 'list')) next.delete(key)
             else next.set(key, value)
           }
           return next
@@ -31,5 +33,12 @@ export function useListParams() {
   const setStatus = useCallback((status: string | null) => update({ status }), [update])
   const setSearch = useCallback((q: string) => update({ q }), [update])
 
-  return { statusId, search, setStatus, setSearch }
+  // The board shows every status, so it drops the status filter.
+  const setView = useCallback(
+    (next: 'list' | 'board') =>
+      update({ view: next, ...(next === 'board' ? { status: null } : {}) }),
+    [update],
+  )
+
+  return { statusId, search, view, setStatus, setSearch, setView }
 }
