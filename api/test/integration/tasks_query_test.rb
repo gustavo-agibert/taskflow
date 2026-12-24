@@ -118,6 +118,20 @@ class TasksQueryTest < ActionDispatch::IntegrationTest
     assert_match(/forward pagination/, graphql("{ tasks(last: 1) { nodes { id } } }").dig("errors", 0, "message"))
   end
 
+  test "a cursor with values of the wrong type is invalid, not a database error" do
+    [
+      [ "MANUAL", { s: "manual", v: [ [ 1, 2 ], 1 ] } ],
+      [ "MANUAL", { s: "manual", v: [ "abc", 1 ] } ],
+      [ "MANUAL", { s: "manual", v: [ { "a" => 1 }, 1 ] } ],
+      [ "NEWEST", { s: "newest", v: [ "2030-01-01T00:00:00Z", "x" ] } ],
+      [ "PRIORITY", { s: "priority", v: [ [ 1 ], "9999-12-31", 1 ] } ]
+    ].each do |sort, payload|
+      body = graphql(TASKS, variables: { sort: sort, after: Base64.strict_encode64(payload.to_json) })
+      assert_response :success
+      assert_match(/Invalid cursor/, body.dig("errors", 0, "message"), payload.inspect)
+    end
+  end
+
   test "limits the search term length" do
     body = graphql(TASKS, variables: { search: "x" * 201 })
 

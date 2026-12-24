@@ -2,7 +2,7 @@ require "test_helper"
 
 class StatusTest < ActiveSupport::TestCase
   test "a new user gets the default statuses and transitions" do
-    user = User.create!(email_address: "new@example.com", password: "password1234")
+    user = User.create!(email_address: "new@example.com", password: "s3cret-pass")
 
     assert_equal [ [ "To do", "open", true ], [ "In progress", "open", false ], [ "Done", "done", true ] ],
                  user.statuses.map { [ _1.name, _1.kind, _1.default ] }
