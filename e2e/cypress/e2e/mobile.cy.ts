@@ -30,6 +30,40 @@ describe("mobile", () => {
     noSidewaysScroll();
   });
 
+  it("keeps a row's details inside it on a 320px phone, even with a long status name", () => {
+    cy.viewport(320, 700);
+    cy.gql("{ statuses { id name } }")
+      .its("data.statuses")
+      .then((statuses: { id: string; name: string }[]) => {
+        const todo = statuses.find((s) => s.name === "To do")!;
+        cy.gql(
+          `mutation { updateStatus(id: "${todo.id}", name: "Waiting on a reply from the client before going on") { errors { message } } }`,
+        );
+      });
+    cy.gql(
+      'mutation { createTask(title: "Overdue with notes", description: "Some notes", priority: HIGH, dueOn: "2020-01-01") { errors { message } } }',
+    );
+    cy.reload();
+    cy.findByText("Overdue with notes")
+      .closest("li")
+      .should(($li) => {
+        const li = $li[0];
+        const inner =
+          li.getBoundingClientRect().bottom -
+          parseFloat(getComputedStyle(li).paddingBottom);
+        const status = li.querySelector("[data-test=task-status]")!;
+        for (const el of [
+          li.querySelector("p")!,
+          ...Array.from(status.parentElement!.children),
+        ]) {
+          const r = el.getBoundingClientRect();
+          expect(r.height, "visible").to.be.greaterThan(0);
+          expect(r.bottom, "inside the row").to.be.at.most(inner + 0.5);
+        }
+      });
+    noSidewaysScroll();
+  });
+
   it("opens a link to the last filter tab with it in view, clear of the fade", () => {
     cy.gql(
       'mutation { createStatus(name: "Waiting on someone else") { status { id } errors { message } } }',

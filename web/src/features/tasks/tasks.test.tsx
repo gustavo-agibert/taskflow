@@ -1,4 +1,3 @@
-import { LIST_ROW } from './listRow'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { MockLink } from '@apollo/client/testing'
@@ -15,6 +14,7 @@ import {
   TasksQuery,
   UpdateTaskMutation,
 } from './operations'
+import { LIST_ROW } from './listRow'
 
 const task = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
   __typename: 'Task' as const,

@@ -72,15 +72,15 @@ export const TaskItem = memo(function TaskItem({
     <span aria-hidden className="size-4 shrink-0" /> // keeps titles aligned
   )
   // In the list every row has the same height (see LIST_ROW): the title
-  // gets one line and the description one, cut with an
-  // ellipsis; the full text is in the editor and the tooltip.
+  // and the description get one line each, cut with an ellipsis; the full
+  // text is in the tooltip and the editor.
   const title = (
     <p
       title={variant === 'list' ? task.title : undefined}
       className={cn(
         'text-sm break-words',
         variant === 'board' && 'leading-snug font-medium',
-        variant === 'list' && 'line-clamp-1',
+        variant === 'list' && 'line-clamp-1 shrink-0',
         task.completed && 'text-muted-foreground line-through',
       )}
     >
@@ -92,7 +92,7 @@ export const TaskItem = memo(function TaskItem({
       title={variant === 'list' ? task.description : undefined}
       className={cn(
         'text-muted-foreground mt-0.5 text-xs whitespace-pre-line',
-        variant === 'list' ? 'line-clamp-1' : 'line-clamp-2',
+        variant === 'list' ? 'line-clamp-1 shrink-0' : 'line-clamp-2',
       )}
     >
       {task.description}
@@ -116,7 +116,7 @@ export const TaskItem = memo(function TaskItem({
   const due = task.dueOn && (
     <span
       className={cn(
-        'inline-flex items-center gap-1 text-xs',
+        'inline-flex items-center gap-1 text-xs whitespace-nowrap',
         task.overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-muted-foreground',
       )}
     >
@@ -201,7 +201,9 @@ export const TaskItem = memo(function TaskItem({
       {...itemProps}
       className={cn(
         // overflow-hidden on the row, not its details, so focus rings (inside
-        // the padding) aren't cut while nothing spills into the next row.
+        // the padding) aren't cut while nothing spills into the next row. On
+        // touch screens the status menu's enlarged tap area can lose a couple
+        // of pixels at the row's bottom edge; the visible button never does.
         'group hover:bg-muted/50 flex items-start gap-3 overflow-hidden px-3 py-2.5 transition-colors',
         LIST_ROW,
         pendingSave && 'opacity-60',
@@ -215,7 +217,7 @@ export const TaskItem = memo(function TaskItem({
       <div className="flex h-full min-w-0 flex-1 flex-col">
         {title}
         {description}
-        <div className="mt-auto flex flex-wrap items-center gap-2 pt-1.5">
+        <div className="mt-auto flex min-w-0 flex-wrap items-center gap-2 pt-1.5">
           {statusMenu}
           {priority}
           {due}
