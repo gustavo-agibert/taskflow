@@ -21,9 +21,10 @@ describe("mobile", () => {
       "A rather long task title that has to wrap on a narrow phone screen{enter}",
     );
     // Wait for the save: until then the row is an optimistic one (busy, its
-    // checkbox disabled), and a click on it would be dropped.
+    // status menu disabled), and a click on it would be dropped.
     cy.get("li[aria-busy]").should("not.exist");
-    cy.findByRole("checkbox", { name: /^Move "A rather long/ }).click();
+    cy.findByRole("button", { name: /^Status of "A rather long/ }).click();
+    cy.findByRole("menuitem", { name: "Done" }).click();
     cy.get("[data-test=count-Done]").should("have.text", "1");
     cy.findByRole("link", { name: /Done/ }).click();
     cy.location("search").should("match", /^\?status=/);

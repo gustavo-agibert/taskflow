@@ -79,7 +79,7 @@ class StatusMutationsTest < ActionDispatch::IntegrationTest
 
   def moves(result) = result["statuses"].to_h { [ _1["name"], _1["nextStatuses"].map { |s| s["name"] } ] }
 
-  test "a new open status connects both ways to the open ones, and on to the default done" do
+  test "a new open status connects both ways to the open ones, and on to every done one" do
     by_name = moves(mutate("createStatus", { name: "String!" }, { name: "Review" }))
 
     assert_equal [ "To do", "In progress", "Done" ], by_name["Review"]
@@ -89,7 +89,14 @@ class StatusMutationsTest < ActionDispatch::IntegrationTest
     assert tasks(:groceries).move_to(users(:one).statuses.find_by!(name: "Review"))
   end
 
-  test "a new done status is reached from the open ones and leads back to the default open" do
+  test "with two done statuses, a new open one can reach both" do
+    mutate("createStatus", { name: "String!", kind: "StatusKind" }, { name: "Archived", kind: "DONE" })
+    by_name = moves(mutate("createStatus", { name: "String!" }, { name: "Review" }))
+
+    assert_equal [ "To do", "In progress", "Done", "Archived" ], by_name["Review"]
+  end
+
+  test "a new done status is reached from the open ones and leads back to the default" do
     by_name = moves(mutate("createStatus", { name: "String!", kind: "StatusKind" }, { name: "Archived", kind: "DONE" }))
 
     assert_equal [ "To do" ], by_name["Archived"]
@@ -110,15 +117,22 @@ class StatusMutationsTest < ActionDispatch::IntegrationTest
                     { id: gid(statuses(:one_doing)), name: "Doing", isDefault: true })
 
     assert_empty result["errors"]
-    assert_equal [ [ "To do", false ], [ "Doing", true ], [ "Done", true ] ], result["statuses"].map { [ _1["name"], _1["isDefault"] ] }
+    assert_equal [ [ "To do", false ], [ "Doing", true ], [ "Done", false ] ], result["statuses"].map { [ _1["name"], _1["isDefault"] ] }
   end
 
   test "the default status can't lose its default or change kind" do
     id = gid(statuses(:one_todo))
-    assert_equal "Make another open status the default first",
+    assert_equal "New tasks start here: choose another starting status first",
                  mutate("updateStatus", { id: "ID!", isDefault: "Boolean" }, { id: id, isDefault: false })["errors"].first["message"]
     assert_equal [ "kind" ], mutate("updateStatus", { id: "ID!", kind: "StatusKind" }, { id: id, kind: "DONE" })["errors"].first["path"]
     assert statuses(:one_todo).reload.kind_open?
+  end
+
+  test "a done status can't be where new tasks start" do
+    result = mutate("updateStatus", { id: "ID!", isDefault: "Boolean" }, { id: gid(statuses(:one_done)), isDefault: true })
+    assert_equal [ "isDefault" ], result["errors"].first["path"]
+    assert_equal "New tasks can only start in an open status", result["errors"].first["message"]
+    assert statuses(:one_todo).reload.default?
   end
 
   test "changing a status's kind completes or reopens its tasks" do
@@ -197,9 +211,12 @@ class StatusMutationsTest < ActionDispatch::IntegrationTest
     assert_equal({ scope: users(:one) }, options)
   end
 
-  test "a default status can't be deleted" do
-    result = mutate("deleteStatus", { id: "ID!" }, { id: gid(statuses(:one_done)) })
-    assert_equal "Make another done status the default first", result["errors"].first["message"]
+  test "the default status can't be deleted, but done statuses can" do
+    result = mutate("deleteStatus", { id: "ID!" }, { id: gid(statuses(:one_todo)) })
+    assert_equal "New tasks start here: choose another starting status first", result["errors"].first["message"]
+
+    result = mutate("deleteStatus", { id: "ID!", moveTasksTo: "ID" }, { id: gid(statuses(:one_done)), moveTasksTo: gid(statuses(:one_todo)) })
+    assert_empty result["errors"]
   end
 
   test "an empty status is deleted without asking" do

@@ -47,7 +47,7 @@ export const DONE = 'S-done'
 export const defaultStatuses = [
   status(TODO, 'To do', 'OPEN', 'SLATE', 0, true, [DOING, DONE]),
   status(DOING, 'In progress', 'OPEN', 'BLUE', 1, false, [TODO, DONE]),
-  status(DONE, 'Done', 'DONE', 'GREEN', 2, true, [TODO]),
+  status(DONE, 'Done', 'DONE', 'GREEN', 2, false, [TODO]),
 ]
 
 export const statusesMock = (statuses = defaultStatuses): MockLink.MockedResponse => ({

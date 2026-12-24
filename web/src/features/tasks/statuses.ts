@@ -31,8 +31,8 @@ export const colorLabel = (color: StatusColor) => color.charAt(0) + color.slice(
 export type StatusBook = {
   statuses: Status[]
   byId: Map<string, Status>
-  defaultOpen?: Status
-  defaultDone?: Status
+  // Where new tasks start (exactly one, always an open status).
+  defaultStatus?: Status
   loaded: boolean
   // Set when the statuses couldn't be loaded; retry() asks again.
   error?: Error
@@ -51,8 +51,7 @@ export function StatusBookProvider({ children }: { children: ReactNode }) {
     return {
       statuses,
       byId: new Map(statuses.map((status) => [status.id, status])),
-      defaultOpen: statuses.find((s) => s.kind === 'OPEN' && s.isDefault),
-      defaultDone: statuses.find((s) => s.kind === 'DONE' && s.isDefault),
+      defaultStatus: statuses.find((s) => s.isDefault),
       loaded: !!data,
       error,
       retry: () => void refetch().catch(() => {}),
@@ -82,13 +81,4 @@ export function dropOutcome(current: Status | undefined, target: Status | undefi
     kind: 'refused',
     message: `A task in ${current?.name ?? 'this status'} can't move to ${target.name}.`,
   }
-}
-
-// Where the checkbox would take a task in `current`: the default done
-// status, or back to the default open one. Undefined when that move isn't
-// allowed, and then the checkbox is hidden.
-export function checkboxTarget(book: StatusBook, current: Status | undefined) {
-  if (!current) return undefined
-  const target = current.kind === 'DONE' ? book.defaultOpen : book.defaultDone
-  return canMove(current, target) ? target : undefined
 }

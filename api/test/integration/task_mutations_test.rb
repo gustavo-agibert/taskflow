@@ -33,7 +33,7 @@ class TaskMutationsTest < ActionDispatch::IntegrationTest
     user = users(:one)
     now = Time.current
     filler = (Task::MAX_PER_USER - user.tasks.kept.count).times.map do |i|
-      { user_id: user.id, status_id: user.default_status(:open).id, title: "Filler #{i}", position: 1000 + i, priority: 1, created_at: now, updated_at: now }
+      { user_id: user.id, status_id: user.default_status.id, title: "Filler #{i}", position: 1000 + i, priority: 1, created_at: now, updated_at: now }
     end
     Task.insert_all(filler)
 
@@ -51,7 +51,7 @@ class TaskMutationsTest < ActionDispatch::IntegrationTest
     deleted.update_columns(discarded_at: Time.current)
     now = Time.current
     Task.insert_all((Task::MAX_PER_USER - user.tasks.kept.count).times.map do |i|
-      { user_id: user.id, status_id: user.default_status(:open).id, title: "Filler #{i}", position: 1000 + i, priority: 1, created_at: now, updated_at: now }
+      { user_id: user.id, status_id: user.default_status.id, title: "Filler #{i}", position: 1000 + i, priority: 1, created_at: now, updated_at: now }
     end)
 
     result = run_mutation("restoreTask", { id: "ID!" }, { id: gid(deleted) })
@@ -80,16 +80,6 @@ class TaskMutationsTest < ActionDispatch::IntegrationTest
     assert_equal "Milk, eggs and coffee", result.dig("task", "description")
   end
 
-  test "completeTask is idempotent and reopenTask undoes it" do
-    id = gid(tasks(:groceries))
-    first = run_mutation("completeTask", { id: "ID!" }, { id: id }).dig("task", "completedAt")
-    second = run_mutation("completeTask", { id: "ID!" }, { id: id }).dig("task", "completedAt")
-
-    assert first
-    assert_equal first, second
-    assert_not run_mutation("reopenTask", { id: "ID!" }, { id: id }).dig("task", "completed")
-  end
-
   test "changeTaskStatus moves along allowed transitions only" do
     args = { id: "ID!", statusId: "ID!" }
     result = run_mutation("changeTaskStatus", args, { id: gid(tasks(:groceries)), statusId: gid(statuses(:one_doing)) })
@@ -103,14 +93,6 @@ class TaskMutationsTest < ActionDispatch::IntegrationTest
     assert_equal [ { "path" => [ "statusId" ], "message" => "Status not found" } ], result["errors"]
   end
 
-  test "completeTask fails as data when the move to done is not allowed" do
-    StatusTransition.where(from_status: statuses(:one_todo), to_status: statuses(:one_done)).delete_all
-    result = run_mutation("completeTask", { id: "ID!" }, { id: gid(tasks(:groceries)) })
-
-    assert_nil result["task"]
-    assert_equal [ "status" ], result["errors"].first["path"]
-  end
-
   test "deleteTask soft-deletes and restoreTask brings it back" do
     id = gid(tasks(:groceries))
 
@@ -122,7 +104,7 @@ class TaskMutationsTest < ActionDispatch::IntegrationTest
   end
 
   test "a deleted task can't be edited, and a live task can't be restored" do
-    deleted = run_mutation("completeTask", { id: "ID!" }, { id: gid(tasks(:recent_trash)) })
+    deleted = run_mutation("deleteTask", { id: "ID!" }, { id: gid(tasks(:recent_trash)) })
     live = run_mutation("restoreTask", { id: "ID!" }, { id: gid(tasks(:groceries)) })
 
     assert_equal "NOT_FOUND", deleted.dig("errors", 0, "extensions", "code")
@@ -190,7 +172,7 @@ class TaskMutationsTest < ActionDispatch::IntegrationTest
   test "no mutation can touch another user's task" do
     id = gid(tasks(:foreign))
 
-    %w[completeTask reopenTask deleteTask restoreTask moveTask].each do |name|
+    %w[deleteTask restoreTask moveTask].each do |name|
       result = run_mutation(name, { id: "ID!" }, { id: id })
       assert_equal "NOT_FOUND", result.dig("errors", 0, "extensions", "code"), name
     end
@@ -204,7 +186,7 @@ class TaskMutationsTest < ActionDispatch::IntegrationTest
 
   test "an ID of the wrong type or garbage is not found" do
     [ gid(users(:one)), "garbage" ].each do |id|
-      result = run_mutation("completeTask", { id: "ID!" }, { id: id })
+      result = run_mutation("deleteTask", { id: "ID!" }, { id: id })
       assert_equal "NOT_FOUND", result.dig("errors", 0, "extensions", "code")
     end
   end

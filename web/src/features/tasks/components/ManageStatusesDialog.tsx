@@ -1,5 +1,5 @@
 import { useQuery } from '@apollo/client/react'
-import { ArrowDownIcon, ArrowUpIcon, StarIcon, Trash2Icon } from 'lucide-react'
+import { ArrowDownIcon, ArrowUpIcon, Trash2Icon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -15,7 +15,6 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import type { StatusColor, StatusKind } from '@/gql/graphql'
 import { friendlyErrorMessage } from '@/lib/errors'
-import { cn } from '@/lib/utils'
 import { TaskCountsQuery } from '../operations'
 import { colorLabel, MAX_STATUSES, STATUS_COLORS, type Status, type StatusBook } from '../statuses'
 import { type StatusResult, useStatusActions } from '../useStatusActions'
@@ -23,6 +22,36 @@ import { StatusDot } from './StatusDot'
 
 // Runs a status action and reports a refusal (errors as data) or a
 // failure. `quiet` names an error path the caller handles itself.
+const STARTS_HERE = 'New tasks start here: choose another starting status first'
+
+// Where new tasks start: any open status, picked by name (replaces the
+// per-kind "default" stars; there is no default done status any more).
+function StartingStatus({ book }: { book: StatusBook }) {
+  const { updateStatus } = useStatusActions()
+  const open = book.statuses.filter((s) => s.kind === 'OPEN')
+  return (
+    <div data-test="starting-status" className="flex flex-wrap items-center gap-2 text-sm">
+      <label htmlFor="starting-status" className="font-medium">
+        New tasks start in
+      </label>
+      <NativeSelect
+        id="starting-status"
+        value={book.defaultStatus?.id ?? ''}
+        onChange={(e) => {
+          const status = book.byId.get(e.target.value)
+          if (status) void attempt(() => updateStatus(status, { isDefault: true }))
+        }}
+      >
+        {open.map((status) => (
+          <option key={status.id} value={status.id}>
+            {status.name}
+          </option>
+        ))}
+      </NativeSelect>
+    </div>
+  )
+}
+
 async function attempt(run: () => Promise<StatusResult>, { quiet }: { quiet?: string } = {}) {
   try {
     const { errors } = await run()
@@ -56,20 +85,7 @@ export function ManageStatusesDialog({
           <DialogTitle>Statuses</DialogTitle>
           <DialogDescription>Tasks in a done status count as completed.</DialogDescription>
         </DialogHeader>
-        {/* What the star means, in words (it used to be only a label for
-            screen readers). */}
-        <div
-          data-test="default-legend"
-          className="bg-muted/50 flex gap-2.5 rounded-lg px-3 py-2.5 text-sm"
-        >
-          <StarIcon aria-hidden className="mt-0.5 size-4 shrink-0 fill-current text-amber-500" />
-          <p>
-            <span className="font-medium">Defaults:</span> new tasks start in the default{' '}
-            <span className="font-medium">open</span> status, and ticking a task's checkbox moves it
-            to the default <span className="font-medium">done</span> status (unticking moves it
-            back). Each kind has one; click a status's star to make it the default.
-          </p>
-        </div>
+        {open && <StartingStatus book={book} />}
         {open && (
           <>
             <StatusRows book={book} />
@@ -162,7 +178,7 @@ function StatusRows({ book }: { book: StatusBook }) {
                 aria-label={`Kind of ${status.name}`}
                 value={status.kind}
                 disabled={status.isDefault}
-                title={status.isDefault ? 'Make another status the default first' : undefined}
+                title={status.isDefault ? STARTS_HERE : undefined}
                 onChange={(e) => changeKind(status, e.target.value as StatusKind)}
               >
                 {KINDS.map(({ value, label }) => (
@@ -171,27 +187,6 @@ function StatusRows({ book }: { book: StatusBook }) {
                   </option>
                 ))}
               </NativeSelect>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-pressed={status.isDefault}
-                aria-label={
-                  status.isDefault
-                    ? `${status.name} is the default ${status.kind === 'DONE' ? 'done' : 'open'} status`
-                    : `Make ${status.name} the default ${status.kind === 'DONE' ? 'done' : 'open'} status`
-                }
-                title={
-                  status.isDefault
-                    ? `Default ${status.kind === 'DONE' ? 'done' : 'open'} status`
-                    : `Make default ${status.kind === 'DONE' ? 'done' : 'open'} status`
-                }
-                disabled={status.isDefault}
-                // Disabled buttons don't show a tooltip: keep the default's readable.
-                className="disabled:pointer-events-auto disabled:cursor-default disabled:opacity-100 disabled:hover:bg-transparent"
-                onClick={() => void attempt(() => updateStatus(status, { isDefault: true }))}
-              >
-                <StarIcon className={cn(status.isDefault && 'fill-current text-amber-500')} />
-              </Button>
               <DeleteStatus status={status} book={book} count={countOf(status)} />
             </div>
           </li>
@@ -249,7 +244,7 @@ function DeleteStatus({
   const target = others.some((s) => s.id === chosen) ? chosen : (others[0]?.id ?? '')
 
   const label = status.isDefault
-    ? `${status.name} is a default status and can't be deleted`
+    ? `${status.name} is where new tasks start and can't be deleted`
     : `Delete ${status.name}`
 
   if (!asking) {
@@ -258,7 +253,7 @@ function DeleteStatus({
         variant="ghost"
         size="icon-sm"
         aria-label={label}
-        title={status.isDefault ? 'Make another status the default first' : undefined}
+        title={status.isDefault ? STARTS_HERE : undefined}
         disabled={status.isDefault}
         onClick={() => {
           if (count > 0) return setAsking(true)

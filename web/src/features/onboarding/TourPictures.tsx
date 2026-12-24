@@ -89,7 +89,6 @@ function Priority({ children }: { children: ReactNode }) {
 const Done = (
   <Column color="GREEN" name="Done">
     <Card>
-      <Box checked />
       <s className="text-muted-foreground">Water plants</s>
     </Card>
   </Column>
@@ -99,20 +98,11 @@ export function BoardPicture() {
   return (
     <div className="flex items-start gap-2">
       <Column color="SLATE" name="To do">
-        <Card>
-          <Box />
-          Plan the week
-        </Card>
-        <Card>
-          <Box />
-          Call the plumber
-        </Card>
+        <Card>Plan the week</Card>
+        <Card>Call the plumber</Card>
       </Column>
       <Column color="BLUE" name="In progress">
-        <Card>
-          <Box />
-          Renew passport
-        </Card>
+        <Card>Renew passport</Card>
       </Column>
       {Done}
     </div>
@@ -222,7 +212,6 @@ export function AddTaskPicture() {
         </span>
       </Mini>
       <Mini className="flex gap-2 p-2">
-        <Box className="mt-0.5 size-3.5" />
         <div>
           <div>Book the dentist</div>
           <div className="text-muted-foreground text-[11px]">Ask about Saturday slots</div>
@@ -244,14 +233,8 @@ export function DragPicture() {
   return (
     <div className="flex items-start gap-2">
       <Column color="SLATE" name="To do">
-        <Card>
-          <Box />
-          Plan the week
-        </Card>
-        <Card className="border-dashed opacity-45">
-          <Box />
-          Call the plumber
-        </Card>
+        <Card>Plan the week</Card>
+        <Card className="border-dashed opacity-45">Call the plumber</Card>
       </Column>
       <Column
         color="BLUE"
@@ -259,7 +242,6 @@ export function DragPicture() {
         className="outline-2 -outline-offset-2 outline-blue-500/60 outline-dashed"
       >
         <Card className="translate-x-2 -translate-y-1 -rotate-3 shadow-[0_8px_18px_-6px_#0005]">
-          <Box />
           Call the plumber
         </Card>
       </Column>

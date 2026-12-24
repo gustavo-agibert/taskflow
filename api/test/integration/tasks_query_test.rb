@@ -80,7 +80,7 @@ class TasksQueryTest < ActionDispatch::IntegrationTest
     first = graphql(TASKS, variables: { statusId: todo, sort: "MANUAL", first: 1 }).dig("data", "tasks")
     assert_equal [ "Buy groceries" ], first["nodes"].map { _1["title"] }
 
-    tasks(:groceries).complete!                    # leaves the To do list
+    tasks(:groceries).move_to(statuses(:one_done))                    # leaves the To do list
     users(:one).tasks.create!(title: "Brand new")  # lands at the top
 
     assert_equal [ "Write quarterly report" ],

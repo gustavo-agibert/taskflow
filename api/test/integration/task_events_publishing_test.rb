@@ -19,8 +19,6 @@ class TaskEventsPublishingTest < ActionDispatch::IntegrationTest
     users(:one).sorted_by_manual!
     mutate("createTask", 'title: "New"')
     mutate("updateTask", %(id: "#{gid(tasks(:groceries))}", title: "Groceries!"))
-    mutate("completeTask", %(id: "#{gid(tasks(:groceries))}"))
-    mutate("reopenTask", %(id: "#{gid(tasks(:groceries))}"))
     mutate("moveTask", %(id: "#{gid(tasks(:groceries))}", afterId: "#{gid(tasks(:report))}"))
     mutate("deleteTask", %(id: "#{gid(tasks(:groceries))}"))
     mutate("restoreTask", %(id: "#{gid(tasks(:groceries))}"))
@@ -28,8 +26,6 @@ class TaskEventsPublishingTest < ActionDispatch::IntegrationTest
     assert_equal [
       [ :created, "New", nil, nil ],
       [ :updated, "Groceries!", nil, nil ],
-      [ :completed, "Groceries!", nil, nil ],
-      [ :reopened, "Groceries!", nil, nil ],
       [ :moved, "Groceries!", "Write quarterly report", nil ],
       [ :deleted, "Groceries!", nil, nil ],
       [ :restored, "Groceries!", nil, nil ]
@@ -48,7 +44,7 @@ class TaskEventsPublishingTest < ActionDispatch::IntegrationTest
   end
 
   test "events name the tab that caused them, from X-Client-Id" do
-    query = "mutation { completeTask(id: \"#{gid(tasks(:groceries))}\") { errors { message } } }"
+    query = "mutation { updateTask(id: \"#{gid(tasks(:groceries))}\", title: \"x\") { errors { message } } }"
     post "/graphql", params: { query: query }, as: :json, headers: { "X-Client-Id" => "tab-1" }
     post "/graphql", params: { query: query }, as: :json, headers: { "X-Client-Id" => "<script>" }
 

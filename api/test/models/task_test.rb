@@ -29,19 +29,6 @@ class TaskTest < ActiveSupport::TestCase
     assert_not tasks(:groceries).completed?
   end
 
-  test "complete! is idempotent and keeps the first completion time" do
-    task = tasks(:groceries).complete!
-    first = task.completed_at
-
-    travel 1.hour do
-      assert_equal first, task.complete!.completed_at
-    end
-  end
-
-  test "reopen! clears completion" do
-    assert_nil tasks(:dentist).reopen!.completed_at
-  end
-
   test "a new task starts in the default open status" do
     task = users(:one).tasks.create!(title: "Fresh")
     assert_equal statuses(:one_todo), task.status
@@ -64,7 +51,7 @@ class TaskTest < ActiveSupport::TestCase
 
     users(:one).statuses.create!(name: "Archived", kind: :done, position: 3).tap do |archived|
       StatusTransition.create!(from_status: statuses(:one_done), to_status: archived)
-      task.complete!
+      task.move_to(statuses(:one_done))
       first = task.completed_at
       travel 1.hour do
         task.move_to(archived)
@@ -73,18 +60,9 @@ class TaskTest < ActiveSupport::TestCase
     end
   end
 
-  test "complete fails, as an error, when the move to done is not allowed" do
-    StatusTransition.where(from_status: statuses(:one_todo), to_status: statuses(:one_done)).delete_all
-    task = tasks(:groceries)
-
-    assert_not task.complete
-    assert_raises(ActiveRecord::RecordInvalid) { task.complete! }
-    assert_not task.reload.completed?
-  end
-
   test "a move is checked against the task as it is now, not as it was loaded" do
     stale = Task.find(tasks(:groceries).id)        # tab B loads it in To do
-    tasks(:groceries).complete!                    # tab A moves it to Done
+    tasks(:groceries).move_to(statuses(:one_done))                    # tab A moves it to Done
     assert_not stale.move_to(statuses(:one_doing)) # Done -> In progress is not allowed
     assert_equal statuses(:one_done), tasks(:groceries).reload.status
   end
@@ -105,7 +83,7 @@ class TaskTest < ActiveSupport::TestCase
   test "overdue means pending and past due" do
     assert tasks(:report).overdue?
     assert_not tasks(:groceries).overdue?
-    tasks(:report).complete!
+    tasks(:report).move_to(statuses(:one_done))
     assert_not tasks(:report).overdue?
   end
 

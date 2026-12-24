@@ -4,7 +4,7 @@
 #
 # Invariants, kept by the status mutations (Mutations::StatusMutation) under
 # a lock on the user:
-# - each kind has exactly one default (so at least one status of each kind);
+# - exactly one default, an open status: where new tasks start;
 # - a task only moves along an allowed transition (StatusTransition).
 class Status < ApplicationRecord
   COLORS = %w[slate gray red orange amber yellow green teal blue indigo violet pink].freeze
@@ -12,7 +12,7 @@ class Status < ApplicationRecord
   DEFAULTS = [
     { name: "To do", kind: :open, color: "slate", default: true },
     { name: "In progress", kind: :open, color: "blue" },
-    { name: "Done", kind: :done, color: "green", default: true }
+    { name: "Done", kind: :done, color: "green" }
   ].freeze
   DEFAULT_TRANSITIONS = [
     [ "To do", "In progress" ], [ "In progress", "To do" ], [ "In progress", "Done" ],
@@ -42,20 +42,21 @@ class Status < ApplicationRecord
   # A status added later starts with the moves the default ones have, so
   # tasks can reach it and leave it straight away (the dialog can narrow
   # them):
-  # - open: both ways with every other open status, and on to the default
-  #   done status (so its checkbox works);
-  # - done: in from every open status, and back to the default open one
-  #   (like Done -> To do).
+  # - open: both ways with every other open status, and on to every done
+  #   status (as In progress -> Done);
+  # - done: in from every open status, and back to the default (where new
+  #   tasks start, like Done -> To do).
   # Only at creation: a later kind change keeps whatever moves it has.
   # One insert; insert_all skips StatusTransition's validations, which hold
   # by construction (all the user's statuses, never itself, no duplicates).
   def connect_defaults!
-    open_ids = user.statuses.kind_open.where.not(id: id).pluck(:id)
+    others = user.statuses.where.not(id: id)
+    open_ids = others.kind_open.pluck(:id)
     pairs =
       if kind_open?
-        open_ids.flat_map { [ [ _1, id ], [ id, _1 ] ] } + [ [ id, user.default_status(:done).id ] ]
+        open_ids.flat_map { [ [ _1, id ], [ id, _1 ] ] } + others.kind_done.pluck(:id).map { [ id, _1 ] }
       else
-        open_ids.map { [ _1, id ] } + [ [ id, user.default_status(:open).id ] ]
+        open_ids.map { [ _1, id ] } + [ [ id, user.default_status.id ] ]
       end
     StatusTransition.insert_all(pairs.uniq.map { |from, to| { from_status_id: from, to_status_id: to } })
   end

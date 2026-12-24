@@ -31,12 +31,13 @@ describe("tasks", () => {
     cy.findByRole("button", { name: "Save" }).click();
     cy.findByText("The barista one");
 
-    cy.findByRole("checkbox", {
-      name: 'Move "Buy oat milk" to Done',
+    cy.findByRole("button", {
+      name: 'Status of "Buy oat milk": To do. Change status',
     }).click();
-    cy.findByRole("checkbox", {
-      name: 'Move "Buy oat milk" to To do',
-    }).should("have.attr", "aria-checked", "true");
+    cy.findByRole("menuitem", { name: "Done" }).click();
+    cy.findByRole("button", {
+      name: 'Status of "Buy oat milk": Done. Change status',
+    });
     cy.get("[data-test=count-Done]").should("have.text", "1");
 
     cy.findByRole("link", { name: /To do/ }).click();
