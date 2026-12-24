@@ -26,4 +26,37 @@ describe("mobile", () => {
     cy.location("search").should("match", /^\?status=/);
     noSidewaysScroll();
   });
+
+  it("opens a link to the last filter tab with it in view, clear of the fade", () => {
+    cy.gql(
+      'mutation { createStatus(name: "Waiting on someone else") { status { id } errors { message } } }',
+    )
+      .its("data.createStatus.status.id")
+      .then((id) => {
+        // Counts arrive late (as on a slow network) and widen every tab
+        // after the first scroll into view.
+        cy.intercept("POST", "/graphql", (req) => {
+          if (req.body?.operationName === "TaskCounts")
+            req.on("response", (res) => res.setDelay(800));
+        });
+        cy.visit(`/tasks?status=${encodeURIComponent(id)}`);
+        cy.get('[data-test="count-Waiting on someone else"]').should(
+          "have.text",
+          "0",
+        );
+        cy.findByRole("navigation", { name: "Filter tasks" }).should(
+          "have.attr",
+          "data-fade-left",
+        );
+        cy.findByRole("navigation", { name: "Filter tasks" }).then(([nav]) => {
+          const strip = nav.getBoundingClientRect();
+          const tab = nav
+            .querySelector("[aria-current=page]")!
+            .getBoundingClientRect();
+          expect(tab.left, "left").to.be.at.least(strip.left + 31);
+          expect(tab.right, "right").to.be.at.most(strip.right + 0.5);
+        });
+        noSidewaysScroll();
+      });
+  });
 });
