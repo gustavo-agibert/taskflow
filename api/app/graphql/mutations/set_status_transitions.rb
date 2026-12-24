@@ -4,18 +4,21 @@ module Mutations
   # Replaces where a task in one status may move to.
   class SetStatusTransitions < StatusMutation
     argument :id, ID, required: true, description: "The status the transitions start from."
-    argument :to_status_ids, [ ID ], required: true
+    argument :to_status_ids, [ ID ], required: true, validates: { length: { maximum: Status::MAX_PER_USER } }
 
     field :status, Types::StatusType, null: true
 
     def resolve(id:, to_status_ids:)
       locked do
         status = find_status!(id)
-        targets = to_status_ids.uniq.map { find_status!(_1, path: "toStatusIds") }
+        # One query for all targets, one insert for all transitions.
+        ids = to_status_ids.uniq.map { TaskflowSchema.decode_id(_1, "Status") }
+        targets = current_user.statuses.where(id: ids.compact).to_a
+        throw :failed, failure("toStatusIds", "Status not found") if ids.include?(nil) || targets.size != ids.size
         throw :failed, failure("toStatusIds", "A status can't move to itself") if targets.include?(status)
 
         status.outgoing_transitions.delete_all
-        targets.each { |target| status.outgoing_transitions.create!(to_status: target) }
+        StatusTransition.insert_all(targets.map { { from_status_id: status.id, to_status_id: _1.id } }) if targets.any?
         success(status: status)
       end
     end

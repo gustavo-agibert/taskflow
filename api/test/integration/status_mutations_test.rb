@@ -201,6 +201,51 @@ class StatusMutationsTest < ActionDispatch::IntegrationTest
     assert_equal [ { "path" => [ "toStatusIds" ], "message" => "Status not found" } ], result["errors"]
   end
 
+  test "a user can have up to MAX_PER_USER statuses" do
+    (Status::MAX_PER_USER - users(:one).statuses.count).times do |i|
+      users(:one).statuses.create!(name: "Extra #{i}", position: 10 + i)
+    end
+    result = mutate("createStatus", { name: "String!" }, { name: "One too many" })
+    assert_equal "You can have up to #{Status::MAX_PER_USER} statuses", result["errors"].first["message"]
+    assert_equal Status::MAX_PER_USER, users(:one).statuses.count
+  end
+
+  test "list arguments are capped at MAX_PER_USER ids" do
+    ids = Array.new(Status::MAX_PER_USER + 1) { gid(statuses(:one_doing)) }
+    %w[setStatusTransitions reorderStatuses].each do |name|
+      args = name == "reorderStatuses" ? "ids: $ids" : %(id: "#{gid(statuses(:one_todo))}", toStatusIds: $ids)
+      body = graphql("mutation($ids: [ID!]!) { #{name}(#{args}) { errors { message } } }", variables: { ids: ids })
+      assert_match(/too long|at most/i, body.dig("errors", 0, "message").to_s, name)
+    end
+  end
+
+  # One read for the targets and one insert, however many there are.
+  test "setStatusTransitions costs the same number of queries for one target or many" do
+    3.times { |i| users(:one).statuses.create!(name: "Extra #{i}", position: 10 + i) }
+    others = users(:one).statuses.where.not(id: statuses(:one_todo).id).map { gid(_1) }
+    count = ->(targets) do
+      queries = 0
+      counter = ->(*, payload) { queries += 1 if payload[:name] != "SCHEMA" && payload[:sql].match?(/status(es|_transitions)/) && !payload[:sql].start_with?("SAVEPOINT", "RELEASE") }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+        graphql("mutation($ids: [ID!]!) { setStatusTransitions(id: \"#{gid(statuses(:one_todo))}\", toStatusIds: $ids) { errors { message } } }",
+                variables: { ids: targets })
+      end
+      queries
+    end
+
+    count.call(others.first(1)) # warm up (schema and statement caches)
+    one = count.call(others.first(1))
+    many = count.call(others)
+    assert_equal one, many, "query count grew with the number of targets"
+    assert_equal others.size, statuses(:one_todo).reload.next_statuses.count
+  end
+
+  test "setStatusTransitions refuses a malformed target id as data" do
+    result = mutate("setStatusTransitions", { id: "ID!", toStatusIds: "[ID!]!" },
+                    { id: gid(statuses(:one_done)), toStatusIds: [ "garbage" ] })
+    assert_equal [ { "path" => [ "toStatusIds" ], "message" => "Status not found" } ], result["errors"]
+  end
+
   test "another user's status is not found" do
     result = mutate("updateStatus", { id: "ID!", name: "String" }, { id: gid(statuses(:two_todo)), name: "Mine" })
     assert_equal [ { "path" => [ "id" ], "message" => "Status not found" } ], result["errors"]

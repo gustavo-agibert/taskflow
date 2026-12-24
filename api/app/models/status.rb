@@ -32,8 +32,12 @@ class Status < ApplicationRecord
   validates :name, presence: true, length: { maximum: 50 },
                    uniqueness: { scope: :user_id, case_sensitive: false }
   validates :color, inclusion: { in: COLORS }
+  validate :within_limit, on: :create
 
   scope :ordered, -> { order(:position, :id) }
+
+  # Every list, count and board column is per status: keep the number sane.
+  MAX_PER_USER = 20
 
   # Gives a new user the default statuses and transitions.
   def self.create_defaults_for!(user)
@@ -47,5 +51,13 @@ class Status < ApplicationRecord
 
   def allows_transition_to?(other)
     other == self || outgoing_transitions.exists?(to_status_id: other.id)
+  end
+
+  private
+
+  def within_limit
+    return unless user && user.statuses.count >= MAX_PER_USER
+
+    errors.add(:base, "You can have up to #{MAX_PER_USER} statuses")
   end
 end

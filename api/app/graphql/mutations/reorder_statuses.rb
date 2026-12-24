@@ -3,7 +3,8 @@
 module Mutations
   # Sets the order of the statuses (filter tabs and board columns).
   class ReorderStatuses < StatusMutation
-    argument :ids, [ ID ], required: true, description: "Every one of the user's statuses, in the new order."
+    argument :ids, [ ID ], required: true, description: "Every one of the user's statuses, in the new order.",
+                           validates: { length: { maximum: Status::MAX_PER_USER } }
 
     def resolve(ids:)
       locked do
