@@ -96,6 +96,26 @@ describe('statuses in the list', () => {
     expect(await main().findByText('Walk dog')).toBeInTheDocument()
   })
 
+  it('keeps the list on screen, inactive, while another filter loads (no jump)', async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(1, 1, 0),
+      listMock([task('1', 'Buy milk'), task('2', 'Walk dog', DOING)]),
+      { ...listMock([task('2', 'Walk dog', DOING)], DOING), delay: 300 },
+    ])
+    const nav = within(await screen.findByRole('navigation', { name: 'Filter tasks' }))
+    expect(await main().findByText('Buy milk')).toBeInTheDocument()
+
+    await userEvent.click(nav.getByRole('link', { name: /In progress/ }))
+    // The old list stays (no skeleton), marked busy and inert.
+    const old = main().getByText('Buy milk').closest('[aria-busy]')!
+    expect(old).toHaveAttribute('inert')
+    expect(main().queryByRole('status', { name: 'Loading tasks' })).not.toBeInTheDocument()
+
+    await waitFor(() => expect(main().queryByText('Buy milk')).not.toBeInTheDocument())
+    expect(main().getByText('Walk dog').closest('[aria-busy]')).toBeNull()
+  })
+
   it("shows everything for a status that isn't the user's (an old link)", async () => {
     renderApp('/tasks?status=pending', [signedIn, countsMock(1), listMock([task('1', 'Buy milk')])])
     expect(await (await loadedMain()).findByText('Buy milk')).toBeInTheDocument()

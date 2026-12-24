@@ -48,13 +48,17 @@ function LoadingRows() {
 // comes into view. The "Load more" button stays as a keyboard/screen-reader
 // friendly fallback (and for environments without IntersectionObserver).
 export function TaskList({ statusId, statusName, search, sort }: Props) {
-  const { data, error, networkStatus, fetchMore, refetch } = useQuery(TasksQuery, {
+  const { data, previousData, error, networkStatus, fetchMore, refetch } = useQuery(TasksQuery, {
     variables: { statusId, search: search || null, sort, first: PAGE_SIZE },
     notifyOnNetworkStatusChange: true,
   })
   const sentinel = useRef<HTMLDivElement>(null)
 
-  const connection = data?.tasks
+  // Switching to a filter or search not loaded yet: keep the list on screen
+  // (dimmed and inactive) until the new one arrives, rather than swapping
+  // in a short skeleton that makes the page shrink and jump.
+  const stale = !data && !error && !!previousData
+  const connection = (data ?? (error ? undefined : previousData))?.tasks
   // Relay connections allow null edges/nodes in the schema; the API never sends them.
   const tasks = connection?.edges?.flatMap((edge) => (edge?.node ? [edge.node] : [])) ?? []
   const loadingMore = networkStatus === NetworkStatus.fetchMore
@@ -107,10 +111,22 @@ export function TaskList({ statusId, statusName, search, sort }: Props) {
     )
   }
 
-  if (tasks.length === 0) return <EmptyState statusName={statusName} search={search} />
+  if (tasks.length === 0) {
+    if (stale)
+      return (
+        <div role="status" aria-label="Loading tasks">
+          <LoadingRows />
+        </div>
+      )
+    return <EmptyState statusName={statusName} search={search} />
+  }
 
   return (
-    <div>
+    <div
+      aria-busy={stale || undefined}
+      inert={stale}
+      className={stale ? 'opacity-60 transition-opacity' : undefined}
+    >
       {sort === 'MANUAL' ? (
         <SortableTaskList
           tasks={tasks}
@@ -125,7 +141,7 @@ export function TaskList({ statusId, statusName, search, sort }: Props) {
           ))}
         </ul>
       )}
-      {hasMore && (
+      {hasMore && !stale && (
         <div ref={sentinel} aria-live="polite" className="flex justify-center pt-4">
           <Button variant="ghost" onClick={loadMore} disabled={loadingMore}>
             {loadingMore ? 'Loading…' : 'Load more'}
