@@ -56,8 +56,8 @@ export function StatusMenu({
         data-test="task-status"
         className={
           compact
-            ? 'text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 inline-flex size-7 items-center justify-center rounded-md outline-none focus-visible:ring-2 [&_svg]:size-4'
-            : `${className} hover:bg-muted focus-visible:ring-ring/50 outline-none focus-visible:ring-2`
+            ? 'touch-hit text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 inline-flex size-7 items-center justify-center rounded-md outline-none focus-visible:ring-2 [&_svg]:size-4'
+            : `${className} touch-hit hover:bg-muted focus-visible:ring-ring/50 outline-none focus-visible:ring-2`
         }
       >
         {compact ? (

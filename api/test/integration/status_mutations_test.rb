@@ -74,7 +74,18 @@ class StatusMutationsTest < ActionDispatch::IntegrationTest
 
     assert_empty result["errors"]
     assert_equal [ "To do", "In progress", "Done", "Review" ], names(result)
-    assert_equal({ "color" => "VIOLET", "position" => 3, "nextStatuses" => [] }, result["statuses"].last.slice("color", "position", "nextStatuses"))
+    assert_equal({ "color" => "VIOLET", "position" => 3 }, result["statuses"].last.slice("color", "position"))
+  end
+
+  test "a new status is connected both ways to every open status, so tasks can reach it" do
+    result = mutate("createStatus", { name: "String!", kind: "StatusKind" }, { name: "Review", kind: "DONE" })
+    by_name = result["statuses"].to_h { [ _1["name"], _1["nextStatuses"].map { |s| s["name"] } ] }
+
+    assert_equal [ "To do", "In progress" ], by_name["Review"]
+    assert_includes by_name["To do"], "Review"
+    assert_includes by_name["In progress"], "Review"
+    assert_not_includes by_name["Done"], "Review" # done statuses aren't connected
+    assert tasks(:groceries).move_to(statuses(:one_todo).user.statuses.find_by!(name: "Review"))
   end
 
   test "createStatus returns validation errors as data" do

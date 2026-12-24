@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
 import { FormError } from '@/features/auth/FormField'
 import { submitMutation } from '@/lib/form-errors'
 import {
@@ -31,6 +32,7 @@ export function NewTaskForm() {
     reset,
     setError,
     setFocus,
+    clearErrors,
     formState: { errors },
   } = useForm<TaskFormValues>({ resolver: zodResolver(taskSchema), defaultValues: EMPTY })
 
@@ -56,9 +58,24 @@ export function NewTaskForm() {
   const description = register('description')
 
   return (
-    <form onSubmit={onSubmit} noValidate aria-label="New task" className="space-y-2">
+    <form
+      onSubmit={onSubmit}
+      noValidate
+      aria-label="New task"
+      className="space-y-2"
+      // A validation message is about this attempt: once focus leaves the
+      // form (or Escape), it goes, rather than lingering over other work.
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) clearErrors()
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') clearErrors()
+      }}
+    >
       <FormError message={errors.root?.server?.message} />
-      <div className="flex flex-col gap-2 sm:flex-row">
+      {/* Phones: the title and Add on one row; priority and due date
+          (labelled, full width) live under Details. From sm up: one row. */}
+      <div className="grid grid-cols-[1fr_auto] gap-2 sm:flex sm:flex-row">
         <Input
           id="new-task-title"
           aria-keyshortcuts="n"
@@ -70,18 +87,35 @@ export function NewTaskForm() {
           className="flex-1"
           {...register('title')}
         />
-        <div className="flex gap-2">
-          <NativeSelect aria-label="Priority" {...register('priority')}>
+        <div
+          className={cn(
+            'col-span-2 order-last grid grid-cols-2 gap-2 sm:order-none sm:contents',
+            !showDetails && 'max-sm:hidden',
+          )}
+        >
+          <NativeSelect
+            aria-label="Priority"
+            className="w-full sm:w-auto"
+            {...register('priority')}
+          >
             {Object.entries(PRIORITY_LABELS).map(([value, label]) => (
               <option key={value} value={value}>
                 {label} priority
               </option>
             ))}
           </NativeSelect>
-          <Input type="date" aria-label="Due date" className="w-auto" {...register('dueOn')} />
+          <Input
+            type="date"
+            aria-label="Due date"
+            className="w-full sm:w-auto"
+            {...register('dueOn')}
+          />
+        </div>
+        <div className="col-span-2 flex justify-between gap-2 max-sm:order-2 sm:contents">
           <Button
             type="button"
             variant="ghost"
+            className="max-sm:-ml-2.5"
             aria-expanded={showDetails}
             aria-controls="new-task-description"
             onClick={() => {
@@ -96,11 +130,12 @@ export function NewTaskForm() {
               className={showDetails ? 'rotate-180 transition-transform' : 'transition-transform'}
             />
           </Button>
-          <Button type="submit">
-            <PlusIcon aria-hidden />
-            Add
-          </Button>
         </div>
+        {/* Phones: next to the title, icon only (the text stays for screen readers). */}
+        <Button type="submit" className="max-sm:order-1 max-sm:size-9">
+          <PlusIcon aria-hidden />
+          <span className="max-sm:sr-only">Add</span>
+        </Button>
       </div>
       {showDetails && (
         <Textarea
