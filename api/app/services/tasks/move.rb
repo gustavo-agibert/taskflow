@@ -15,6 +15,9 @@ module Tasks
   # tasks. Duplicate positions (only from legacy data) fall back to a dense
   # renumber. The owner row is locked so two concurrent drags from
   # different tabs can't interleave and corrupt the order.
+  #
+  # A constant number of queries whatever the distance: lock, one read of
+  # the order, one UPDATE for the whole window, one read of the moved rows.
   class Move
     Error = Class.new(StandardError)
 
@@ -47,19 +50,24 @@ module Tasks
 
         to = ids.index(@task.id)
         window = [ from, to ].min..[ from, to ].max
-        write(ids[window].zip(positions[window]))
+        write(ids[window].zip(positions[window]), rows.to_h)
       end
     end
 
     private
 
-    # Writes only rows whose position actually changes.
-    def write(assignments)
-      current = Task.where(id: assignments.map(&:first)).pluck(:id, :position).to_h
+    # Writes the rows whose position actually changes, in one statement:
+    # position = CASE id WHEN … THEN … END (positions aren't unique, so the
+    # rows can swap values in a single UPDATE).
+    def write(assignments, current)
       changed = assignments.reject { |id, position| current[id] == position }
-      now = Time.current
+      return [] if changed.empty?
 
-      changed.each { |id, position| Task.where(id: id).update_all(position: position, updated_at: now) }
+      table = Task.arel_table
+      positions = changed.reduce(Arel::Nodes::Case.new(table[:id])) do |node, (id, position)|
+        node.when(id).then(position)
+      end
+      Task.where(id: changed.map(&:first)).update_all(position: positions, updated_at: Time.current)
       Task.where(id: changed.map(&:first)).ordered_by(:manual).to_a
     end
   end

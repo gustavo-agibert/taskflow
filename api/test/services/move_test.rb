@@ -80,6 +80,29 @@ module Tasks
       assert_raises(Move::Error) { Move.call(task: task, after: tasks(:report)) }
     end
 
+    # Prosopite only watches SELECTs: count every statement, writes too, so
+    # a long drag stays a constant number of queries.
+    test "a move costs the same number of queries however far it goes" do
+      user = users(:one)
+      40.times { |i| user.tasks.create!(title: "Filler #{i}") }
+      bottom = user.tasks.kept.ordered_by(:manual).last
+      second = user.tasks.kept.ordered_by(:manual).second
+
+      near = count_queries { Move.call(task: second, after: nil) }
+      far = count_queries { Move.call(task: bottom, after: nil) }
+
+      assert_equal near, far, "query count grew with the distance moved"
+      assert_operator far, :<=, 6
+      assert_equal bottom.id, user.tasks.kept.ordered_by(:manual).first.id
+    end
+
+    def count_queries(&block)
+      queries = 0
+      counter = ->(*, payload) { queries += 1 unless payload[:name] == "SCHEMA" || payload[:sql].start_with?("SAVEPOINT", "RELEASE", "BEGIN", "COMMIT") }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record", &block)
+      queries
+    end
+
     test "refuses to move a task after itself" do
       assert_raises(Move::Error) { Move.call(task: tasks(:report), after: tasks(:report)) }
     end
