@@ -70,7 +70,7 @@ module Connections
       invalid_cursor! unless raw.is_a?(Array) && raw.size == keys.size
 
       keys.zip(raw).map { |key, value| key.caster.call(value) }
-    rescue ArgumentError, TypeError, Date::Error
+    rescue ArgumentError, TypeError, NoMethodError, Date::Error
       invalid_cursor!
     end
 

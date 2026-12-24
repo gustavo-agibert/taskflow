@@ -13,6 +13,10 @@ class SpaControllerTest < ActionDispatch::IntegrationTest
         assert_response :success, path
         assert_includes response.body, "id=root"
         assert_equal "no-cache", response.headers["Cache-Control"]
+        csp = response.headers["Content-Security-Policy"]
+        assert_includes csp, "script-src 'self'"
+        assert_includes csp, "frame-ancestors 'none'"
+        assert_includes csp, "connect-src 'self' ws://www.example.com"
       end
     end
   end

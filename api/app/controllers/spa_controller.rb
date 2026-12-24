@@ -11,6 +11,31 @@ class SpaController < ActionController::API
     # Always revalidated: a deploy must reach open tabs on their next load.
     # The hashed assets it points at are the ones cached for a year.
     response.headers["Cache-Control"] = "no-cache"
+    response.headers["Content-Security-Policy"] = content_security_policy
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
     send_file index, type: "text/html", disposition: "inline"
+  end
+
+  private
+
+  # Defence in depth should an XSS ever land: scripts only from this origin
+  # (the built page has no inline scripts; theme-init.js is a file for this
+  # reason), no plugins, no framing, no form posts elsewhere. Styles allow
+  # inline because the toast library injects a <style> element at runtime.
+  # connect-src names the WebSocket origin too (older browsers don't count
+  # ws/wss as 'self') and Sentry's ingest hosts, used only when configured.
+  def content_security_policy
+    [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data:",
+      "font-src 'self'",
+      "connect-src 'self' #{request.ssl? ? "wss" : "ws"}://#{request.host_with_port} https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io",
+      "object-src 'none'",
+      "base-uri 'none'",
+      "form-action 'self'",
+      "frame-ancestors 'none'"
+    ].join("; ")
   end
 end

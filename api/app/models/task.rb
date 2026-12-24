@@ -10,27 +10,30 @@ class Task < ApplicationRecord
   FAR_FUTURE = Date.new(9999, 12, 31) # stands in for "no due date" so undated tasks sort last
   DUE = SortKey.new(sql: "COALESCE(tasks.due_on, DATE '9999-12-31')", direction: :asc,
                     reader: ->(task) { (task.due_on || FAR_FUTURE).iso8601 }, caster: ->(value) { Date.iso8601(value) })
-  ID_ASC = SortKey.new(sql: "tasks.id", direction: :asc, reader: :id.to_proc, caster: :itself.to_proc)
+  # Cursor values come from the client: cast strictly (Integer("x") raises),
+  # so a tampered cursor is "invalid", never a database error.
+  INT = ->(value) { Integer(value) }
+  ID_ASC = SortKey.new(sql: "tasks.id", direction: :asc, reader: :id.to_proc, caster: INT)
 
   # Every ordering ends with id, so it is total: no ties, which makes both
   # the order and keyset cursors stable.
   SORT_KEYS = {
     "manual" => [
-      SortKey.new(sql: "tasks.position", direction: :asc, reader: :position.to_proc, caster: :itself.to_proc),
+      SortKey.new(sql: "tasks.position", direction: :asc, reader: :position.to_proc, caster: INT),
       ID_ASC
     ],
     "newest" => [
       SortKey.new(sql: "tasks.created_at", direction: :desc,
                   reader: ->(task) { task.created_at.utc.iso8601(6) }, caster: ->(value) { Time.iso8601(value) }),
-      SortKey.new(sql: "tasks.id", direction: :desc, reader: :id.to_proc, caster: :itself.to_proc)
+      SortKey.new(sql: "tasks.id", direction: :desc, reader: :id.to_proc, caster: INT)
     ],
     "due_date" => [
       DUE,
-      SortKey.new(sql: "tasks.priority", direction: :desc, reader: ->(task) { Task.priorities[task.priority] }, caster: :itself.to_proc),
+      SortKey.new(sql: "tasks.priority", direction: :desc, reader: ->(task) { Task.priorities[task.priority] }, caster: INT),
       ID_ASC
     ],
     "priority" => [
-      SortKey.new(sql: "tasks.priority", direction: :desc, reader: ->(task) { Task.priorities[task.priority] }, caster: :itself.to_proc),
+      SortKey.new(sql: "tasks.priority", direction: :desc, reader: ->(task) { Task.priorities[task.priority] }, caster: INT),
       DUE,
       ID_ASC
     ]
