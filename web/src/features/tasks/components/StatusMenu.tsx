@@ -33,7 +33,11 @@ export function StatusMenu({
   const badge = (
     <>
       <StatusDot status={status} />
-      {status.name}
+      {/* Long custom names are cut, so a list row's details stay on its
+          fixed height; the full name is in the trigger's label. */}
+      <span className="max-w-40 truncate" title={status.name}>
+        {status.name}
+      </span>
     </>
   )
   const className =

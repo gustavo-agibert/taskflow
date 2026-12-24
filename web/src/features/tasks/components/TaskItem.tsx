@@ -89,6 +89,7 @@ export const TaskItem = memo(function TaskItem({
   )
   const description = task.description && (
     <p
+      title={variant === 'list' ? task.description : undefined}
       className={cn(
         'text-muted-foreground mt-0.5 text-xs whitespace-pre-line',
         variant === 'list' ? 'line-clamp-1' : 'line-clamp-2',
@@ -199,7 +200,9 @@ export const TaskItem = memo(function TaskItem({
     <li
       {...itemProps}
       className={cn(
-        'group hover:bg-muted/50 flex items-start gap-3 px-3 py-2.5 transition-colors',
+        // overflow-hidden on the row, not its details, so focus rings (inside
+        // the padding) aren't cut while nothing spills into the next row.
+        'group hover:bg-muted/50 flex items-start gap-3 overflow-hidden px-3 py-2.5 transition-colors',
         LIST_ROW,
         pendingSave && 'opacity-60',
         rowProps?.className,
@@ -212,7 +215,7 @@ export const TaskItem = memo(function TaskItem({
       <div className="flex h-full min-w-0 flex-1 flex-col">
         {title}
         {description}
-        <div className="mt-auto flex flex-wrap items-center gap-2 overflow-hidden pt-1.5">
+        <div className="mt-auto flex flex-wrap items-center gap-2 pt-1.5">
           {statusMenu}
           {priority}
           {due}
