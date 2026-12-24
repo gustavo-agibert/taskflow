@@ -62,7 +62,7 @@ class Task < ApplicationRecord
   validate :status_belongs_to_user
   validate :transition_allowed, on: :update, if: :status_id_changed?
 
-  # New tasks start in the user's default open status.
+  # New tasks start in the user's default status (always an open one).
   before_validation(on: :create) { self.status ||= user&.statuses&.find_by(kind: :open, default: true) }
   # completed_at follows the status's kind: set on entering a done status,
   # cleared on leaving one, kept while moving between done statuses.
@@ -96,15 +96,6 @@ class Task < ApplicationRecord
   def completed? = completed_at.present?
 
   def overdue? = !completed? && due_on.present? && due_on < Date.current
-
-  # The checkbox: to the default done status, or back to the default open
-  # one. Idempotent (completing twice keeps the first completion time).
-  # false, with an error on :status, when that transition is not allowed.
-  def complete = completed? || move_to(user.default_status(:done))
-  def reopen = !completed? || move_to(user.default_status(:open))
-
-  def complete! = tap { complete or raise ActiveRecord::RecordInvalid, self }
-  def reopen! = tap { reopen or raise ActiveRecord::RecordInvalid, self }
 
   # Checked and saved under the owner's lock (the one status changes take),
   # against the task as it is now: two tabs moving it at once, or one

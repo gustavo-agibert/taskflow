@@ -11,7 +11,7 @@ module Types
     field :color, Types::StatusColorEnum, null: false
     field :position, Int, null: false, description: "Place in the user's order (ascending)."
     field :is_default, Boolean, null: false, method: :default?,
-      description: "New tasks start in the default open status; the checkbox moves a task to the default done one."
+      description: "Whether new tasks start in this status. Exactly one per user, always an open status."
     field :next_statuses, [ Types::StatusType ], null: false,
       description: "Where a task in this status may move to, in the user's order."
 

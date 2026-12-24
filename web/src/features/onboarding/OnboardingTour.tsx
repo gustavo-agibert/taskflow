@@ -50,9 +50,9 @@ const TOUR_STEPS: ReadonlyArray<{ title: string; body: ReactNode; picture: React
     body: (
       <p>
         Every task has a <B>status</B>. You start with To do, In progress and Done. Add your own,
-        like “Review”, give it a color and say whether it counts as <B>open</B> or <B>done</B>. The{' '}
-        <B>starred</B> ones are defaults: new tasks start in the open one, and the checkbox moves
-        tasks to the done one. Find them under <B>Manage statuses</B>{' '}
+        like “Review”, give it a color and say whether it counts as <B>open</B> or <B>done</B>{' '}
+        (tasks in a done status count as finished). One open status is where <B>new tasks start</B>.
+        Find them under <B>Manage statuses</B>{' '}
         <Settings2Icon aria-hidden className="inline size-[13px] align-[-2px]" /> beside the
         filters.
       </p>
@@ -75,7 +75,7 @@ const TOUR_STEPS: ReadonlyArray<{ title: string; body: ReactNode; picture: React
     body: (
       <p>
         Type a title in <B>Add a task…</B> and press Enter. Pick a priority and a due date, or open{' '}
-        <B>Details</B> to add a description. New tasks start in your default open status.
+        <B>Details</B> to add a description. New tasks start in the status you chose for them.
       </p>
     ),
     picture: <AddTaskPicture />,
@@ -85,8 +85,8 @@ const TOUR_STEPS: ReadonlyArray<{ title: string; body: ReactNode; picture: React
     body: (
       <p>
         On the <B>list</B>, change a task's status from its menu, filter by status, search and sort.
-        On the <B>board</B>, drag a card to another column. Ticking a task's <B>checkbox</B> sends
-        it straight to Done, when that move is allowed.
+        On the <B>board</B>, drag a card to another column. To finish a task, move it to a done
+        status like Done.
       </p>
     ),
     picture: <DragPicture />,

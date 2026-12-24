@@ -99,6 +99,14 @@ const payload = (typename: string, field: string, value: unknown) => ({
 
 const rows = () => within(screen.getByRole('list', { name: 'Tasks' })).getAllByRole('listitem')
 
+// Moves a task with its status menu (the only way on the list).
+async function moveTo(title: string, to: string) {
+  await userEvent.click(
+    await screen.findByRole('button', { name: new RegExp(`^Status of "${title}"`) }),
+  )
+  await userEvent.click(await screen.findByRole('menuitem', { name: to }))
+}
+
 describe('task list', () => {
   it('lists tasks with priority and due date, and shows the counts', async () => {
     renderApp('/tasks', [
@@ -113,10 +121,14 @@ describe('task list', () => {
     expect(await screen.findByText('Buy milk')).toBeInTheDocument()
     expect(screen.getByText('High')).toBeInTheDocument()
     expect(screen.getByText(/^Overdue since/)).toBeInTheDocument()
-    // The checkbox needs the statuses, which may land after the list.
+    // A finished task: struck through, in its done status (the status menu
+    // needs the statuses, which may land after the list).
+    expect(screen.getByText('Write report')).toHaveClass('line-through')
+    // Not only struck through: screen readers hear it's finished.
+    expect(screen.getByText('Write report')).toHaveTextContent('Write report (completed)')
     expect(
-      await screen.findByRole('checkbox', { name: 'Move "Write report" to To do' }),
-    ).toBeChecked()
+      await screen.findByRole('button', { name: /^Status of "Write report": Done/ }),
+    ).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: /To do\s*1/ })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /All\s*2/ })).toHaveAttribute('aria-current', 'page')
   })
@@ -402,10 +414,12 @@ describe('task actions', () => {
       },
     ])
 
-    await userEvent.click(await screen.findByRole('checkbox', { name: 'Move "Buy milk" to Done' }))
+    await moveTo('Buy milk', 'Done')
 
     expect(await screen.findByText(/Couldn't move the task/)).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Move "Buy milk" to Done' })).not.toBeChecked()
+    expect(
+      await screen.findByRole('button', { name: 'Status of "Buy milk": To do. Change status' }),
+    ).toBeInTheDocument()
   })
 
   it('says where moves are set when the server refuses one', async () => {
@@ -433,7 +447,7 @@ describe('task actions', () => {
       },
     ])
 
-    await userEvent.click(await screen.findByRole('checkbox', { name: 'Move "Buy milk" to Done' }))
+    await moveTo('Buy milk', 'Done')
 
     // One full stop, not two, when the message has its own.
     expect(
@@ -674,7 +688,7 @@ describe('task actions', () => {
       },
     ])
 
-    await userEvent.click(await screen.findByRole('checkbox', { name: 'Move "Buy milk" to Done' }))
+    await moveTo('Buy milk', 'Done')
 
     await waitFor(() => expect(screen.queryByText('Buy milk')).not.toBeInTheDocument())
     expect(within(screen.getByRole('main')).getByText('Walk dog')).toBeInTheDocument()
@@ -703,9 +717,7 @@ describe('task actions', () => {
     expect(await screen.findByText('No tasks yet')).toBeInTheDocument()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Undo' }))
-    expect(
-      await screen.findByRole('checkbox', { name: 'Move "Buy milk" to Done' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Delete "Buy milk"' })).toBeInTheDocument()
   })
 
   it('ignores a second click that lands on the row which slid into place', async () => {
@@ -737,54 +749,6 @@ describe('task actions', () => {
     // Give a stray (optimistic) delete time to show before checking.
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
     expect(screen.getByRole('button', { name: 'Delete "Walk dog"' })).toBeInTheDocument()
-  })
-
-  it('still takes a quick second click on the same task, or one aimed elsewhere', async () => {
-    renderApp('/tasks', [
-      signedIn,
-      countsMock(2, 2),
-      listMock([task('1', 'Buy milk'), task('2', 'Walk dog')]),
-      {
-        request: { query: ChangeTaskStatusMutation, variables: { id: '1', statusId: DONE } },
-        result: payload(
-          'ChangeTaskStatusPayload',
-          'changeTaskStatus',
-          task('1', 'Buy milk', { completed: true }),
-        ),
-      },
-      {
-        request: { query: ChangeTaskStatusMutation, variables: { id: '1', statusId: TODO } },
-        result: payload('ChangeTaskStatusPayload', 'changeTaskStatus', task('1', 'Buy milk')),
-      },
-      {
-        request: { query: ChangeTaskStatusMutation, variables: { id: '2', statusId: DONE } },
-        result: payload(
-          'ChangeTaskStatusPayload',
-          'changeTaskStatus',
-          task('2', 'Walk dog', { completed: true }),
-        ),
-      },
-    ])
-    const at = (clientY: number, detail = 1) => ({ clientX: 20, clientY, detail })
-
-    // A mistaken tick, undone at once, as a double-click on the same box.
-    fireEvent.click(
-      await screen.findByRole('checkbox', { name: 'Move "Buy milk" to Done' }),
-      at(40),
-    )
-    fireEvent.click(
-      await screen.findByRole('checkbox', { name: 'Move "Buy milk" to To do' }),
-      at(40, 2),
-    )
-    expect(
-      await screen.findByRole('checkbox', { name: 'Move "Buy milk" to Done' }),
-    ).toBeInTheDocument()
-
-    // Straight on to the next task, somewhere else on screen.
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Move "Walk dog" to Done' }), at(110))
-    expect(
-      await screen.findByRole('checkbox', { name: 'Move "Walk dog" to To do' }),
-    ).toBeInTheDocument()
   })
 
   it('deletes once however many clicks land before the row goes', async () => {
@@ -832,9 +796,7 @@ describe('task actions', () => {
 
     expect(await screen.findAllByRole('form', { name: /^Edit/ })).toHaveLength(1)
     expect(screen.getByRole('form', { name: 'Edit "Walk dog"' })).toBeInTheDocument()
-    expect(
-      await screen.findByRole('checkbox', { name: 'Move "Buy milk" to Done' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Edit "Buy milk"' })).toBeInTheDocument()
 
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('form', { name: /^Edit/ })).not.toBeInTheDocument()
@@ -965,10 +927,12 @@ describe('keyboard shortcuts', () => {
     expect(screen.getByRole('textbox', { name: 'New task title' })).toHaveFocus()
   })
 
-  it('still works with a task checkbox focused', async () => {
+  it("still works with a task's status button focused", async () => {
     const { router } = renderApp('/tasks', [...page(), listMock([], { status: 'PENDING' })])
     await loaded()
-    screen.getByRole('checkbox', { name: 'Move "Buy milk" to Done' }).focus()
+    ;(
+      await screen.findByRole('button', { name: 'Status of "Buy milk": To do. Change status' })
+    ).focus()
 
     await userEvent.keyboard('2')
     expect(router.state.location.search).toBe(`?status=${TODO}`)

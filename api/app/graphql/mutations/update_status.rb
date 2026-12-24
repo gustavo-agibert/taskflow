@@ -2,9 +2,11 @@
 
 module Mutations
   # Renames, recolours, changes the kind of, or makes default a status.
-  # Each kind always keeps exactly one default: making one the default takes
-  # it from the other, and the default itself can't be un-defaulted or have
-  # its kind changed (make another status the default first).
+  # The default is where new tasks start: always exactly one, and always an
+  # open status. Making one the default takes it from the other; the
+  # default itself can't be un-defaulted or become done (choose another
+  # starting status first), and a done status can't be the default. The
+  # last done status can't become open either.
   class UpdateStatus < StatusMutation
     argument :id, ID, required: true
     argument :name, String, required: false
@@ -19,13 +21,16 @@ module Mutations
         status = find_status!(id)
         if status.default?
           refused = [ ("kind" if kind && kind != status.kind), ("isDefault" if is_default == false) ].compact
-          throw :failed, failure(refused.first, "Make another #{status.kind} status the default first") if refused.any?
+          throw :failed, failure(refused.first, "New tasks start here: choose another starting status first") if refused.any?
         end
+        throw :failed, failure("kind", Status::LAST_DONE) if kind == "open" && status.last_done?
 
         status.assign_attributes({ name: name, color: color, kind: kind }.compact)
         kind_changed = status.kind_changed?
         if is_default && !status.default?
-          current_user.statuses.where(kind: status.kind, default: true).update_all(default: false)
+          throw :failed, failure("isDefault", "New tasks can only start in an open status") unless status.kind_open?
+
+          current_user.statuses.where(default: true).update_all(default: false)
           status.default = true
         end
         status.save or invalid(status)

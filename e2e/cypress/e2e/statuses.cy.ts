@@ -18,7 +18,7 @@ describe("statuses", () => {
       cy.findByRole("button", { name: "Add status" }).click();
       cy.findByRole("textbox", { name: "Name of Review" });
       // A new open status starts connected both ways to every open status,
-      // and on to the default done.
+      // and on to every done one.
       cy.findByRole("checkbox", {
         name: "Allow moving from To do to Review",
       }).should("have.attr", "aria-checked", "true");
@@ -41,8 +41,6 @@ describe("statuses", () => {
     // No moves out of Review yet: a plain badge, not a menu.
     cy.get("[data-test=task-status]").should("have.text", "Review");
     cy.get("[data-test=count-Review]").should("have.text", "1");
-    // Review can't go straight to Done, so the checkbox is gone.
-    cy.findByRole("checkbox", { name: /"Ship it"/ }).should("not.exist");
 
     cy.reload(); // saved, not just optimistic
     cy.get("[data-test=task-status]").should("have.text", "Review");
@@ -61,11 +59,27 @@ describe("statuses", () => {
     });
     cy.get("body").type("{esc}");
 
-    cy.findByRole("checkbox", { name: 'Move "Ship it" to To do' }).should(
-      "have.attr",
-      "aria-checked",
-      "true",
-    );
+    cy.findByRole("button", {
+      name: 'Status of "Ship it": Done. Change status',
+    });
     cy.get("[data-test=count-Done]").should("have.text", "1");
+
+    // New tasks start where the user says.
+    cy.findByRole("button", { name: "Manage statuses" }).click();
+    cy.findByRole("dialog", { name: "Statuses" }).within(() => {
+      cy.findByRole("combobox", { name: "New tasks start in" }).select(
+        "In progress",
+      );
+      cy.findByRole("combobox", { name: "New tasks start in" })
+        .find("option:selected")
+        .should("have.text", "In progress");
+    });
+    cy.get("body").type("{esc}");
+    cy.findByRole("textbox", { name: "New task title" }).type(
+      "Already started{enter}",
+    );
+    cy.findByRole("button", {
+      name: 'Status of "Already started": In progress. Change status',
+    });
   });
 });

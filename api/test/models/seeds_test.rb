@@ -15,7 +15,7 @@ class SeedsTest < ActiveSupport::TestCase
     demo = User.find_by!(email_address: "demo@example.com")
     demo.tasks.create!(title: "Left by a visitor")
     demo.statuses.create!(name: "Visitor's", kind: :open, color: "red", position: 9)
-    demo.default_status(:open).update!(name: "Renamed")
+    demo.default_status.update!(name: "Renamed")
     demo.update!(sort_mode: :priority)
 
     Rails.application.load_seed

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_24_140000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_150000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -44,8 +44,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_140000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index "user_id, lower((name)::text)", name: "index_statuses_on_user_and_name", unique: true
-    t.index ["user_id", "kind"], name: "index_statuses_one_default_per_kind", unique: true, where: "\"default\""
     t.index ["user_id", "position"], name: "index_statuses_on_user_id_and_position"
+    t.index ["user_id"], name: "index_statuses_one_default_per_user", unique: true, where: "\"default\""
+    t.check_constraint "NOT \"default\" OR kind = 0", name: "statuses_default_is_open"
   end
 
   create_table "tasks", force: :cascade do |t|

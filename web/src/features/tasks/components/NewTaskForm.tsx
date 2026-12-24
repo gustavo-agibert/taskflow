@@ -25,7 +25,7 @@ const FIELDS = ['title', 'description', 'priority', 'dueOn'] as const
 
 export function NewTaskForm() {
   const { createTask } = useTaskActions()
-  const { defaultOpen } = useStatuses()
+  const { defaultStatus } = useStatuses()
   // Details stay tucked away so a quick add is still one line.
   const [showDetails, setShowDetails] = useState(false)
   const {
@@ -46,7 +46,7 @@ export function NewTaskForm() {
     setShowDetails(false)
     setFocus('title')
     const payload = await submitMutation(
-      () => createTask(toInput(values), defaultOpen?.id),
+      () => createTask(toInput(values), defaultStatus?.id),
       setError,
       TASK_FIELDS,
     )

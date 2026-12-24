@@ -52,8 +52,8 @@ export function useTaskActions() {
     [],
   )
 
-  // Moves a task to another status: the checkbox (to the default done
-  // status and back), the status menu and the board all come here. The
+  // Moves a task to another status: the status menu and the board both
+  // come here. The
   // server refuses a move its transitions don't allow; the optimistic
   // change is then rolled back and the reason shown.
   const changeStatus = useCallback(

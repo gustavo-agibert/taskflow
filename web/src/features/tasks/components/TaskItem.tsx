@@ -3,12 +3,11 @@ import type { ReactNode } from 'react'
 import { memo, useRef } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
 import { dueLabel } from '../dates'
 import { useEditing } from '../editing'
 import { isShiftedClick } from '../shiftedClick'
-import { checkboxTarget, useStatuses } from '../statuses'
+import { useStatuses } from '../statuses'
 import { PRIORITY_LABELS } from '../taskSchema'
 import { useTaskActions, type Task } from '../useTaskActions'
 import { PRIORITY_STYLES } from '../priorityStyles'
@@ -39,8 +38,6 @@ export const TaskItem = memo(function TaskItem({
   const { changeStatus, deleteTask } = useTaskActions()
   const book = useStatuses()
   const status = book.byId.get(task.status.id)
-  // Hidden where the transitions don't allow the checkbox's move.
-  const toggleTarget = checkboxTarget(book, status)
   const pendingSave = task.id.startsWith('temp-') // optimistic, not on the server yet
   // One delete per row, however many clicks land before it re-renders.
   const deleting = useRef(false)
@@ -60,17 +57,6 @@ export const TaskItem = memo(function TaskItem({
     )
   }
 
-  const checkbox = toggleTarget ? (
-    <Checkbox
-      checked={task.completed}
-      disabled={pendingSave}
-      onCheckedChange={() => void changeStatus(task, toggleTarget)}
-      aria-label={`Move "${task.title}" to ${toggleTarget.name}`}
-      className="mt-0.5"
-    />
-  ) : (
-    <span aria-hidden className="size-4 shrink-0" /> // keeps titles aligned
-  )
   // In the list every row has the same height (see LIST_ROW): the title
   // and the description get one line each, cut with an ellipsis; the full
   // text is in the tooltip and the editor.
@@ -85,6 +71,9 @@ export const TaskItem = memo(function TaskItem({
       )}
     >
       {task.title}
+      {/* The strike-through is visual only; a custom done status's name
+          ("Shipped") needn't say the task is finished. */}
+      {task.completed && <span className="sr-only"> (completed)</span>}
     </p>
   )
   const description = task.description && (
@@ -176,7 +165,6 @@ export const TaskItem = memo(function TaskItem({
         )}
       >
         <div className="flex items-start gap-2.5">
-          {checkbox}
           <div className="min-w-0 flex-1">
             {title}
             {description}
@@ -211,7 +199,6 @@ export const TaskItem = memo(function TaskItem({
       )}
     >
       {handle}
-      {checkbox}
       {/* Title and description at the top, status and details at the bottom,
           so rows without a description keep the same shape. */}
       <div className="flex h-full min-w-0 flex-1 flex-col">

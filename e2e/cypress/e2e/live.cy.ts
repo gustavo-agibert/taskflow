@@ -27,13 +27,18 @@ describe("live updates", () => {
         titles().should("have.text", "From my phone");
         cy.get("[data-test=count-all]").should("have.text", "1");
 
-        cy.gql(
-          "mutation($id: ID!) { completeTask(id: $id) { errors { message } } }",
-          { id },
-        );
-        cy.findByRole("checkbox", {
-          name: 'Move "From my phone" to To do',
-        }).should("have.attr", "aria-checked", "true");
+        cy.gql("{ statuses { id name } }")
+          .its("data.statuses")
+          .then((statuses: { id: string; name: string }[]) => {
+            const done = statuses.find((s) => s.name === "Done")!;
+            cy.gql(
+              "mutation($id: ID!, $statusId: ID!) { changeTaskStatus(id: $id, statusId: $statusId) { errors { message } } }",
+              { id, statusId: done.id },
+            );
+          });
+        cy.findByRole("button", {
+          name: 'Status of "From my phone": Done. Change status',
+        });
         cy.get("[data-test=count-Done]").should("have.text", "1");
 
         cy.gql(

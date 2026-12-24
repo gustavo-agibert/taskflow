@@ -21,5 +21,4 @@
   kind: 1
   color: green
   position: 2
-  default: true
 <% end %>

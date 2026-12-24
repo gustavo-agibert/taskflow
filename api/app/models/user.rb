@@ -22,7 +22,8 @@ class User < ApplicationRecord
   validate :password_fits_bcrypt
   validate :password_not_common
 
-  def default_status(kind) = statuses.find_by!(kind: kind, default: true)
+  # The open status new tasks start in (exactly one per user).
+  def default_status = statuses.find_by!(default: true)
 
   COMMON_PASSWORDS = Rails.root.join("config/common_passwords.txt").readlines(chomp: true)
                           .reject { _1.blank? || _1.start_with?("#") }.map(&:downcase).to_set.freeze

@@ -26,12 +26,15 @@ describe("accessibility", () => {
       cy.findByRole("textbox", { name: "New task title" }).type(
         "Write report{enter}",
       );
-      // New tasks can't be ticked until the server has saved them.
+      // New tasks can't be moved until the server has saved them.
       cy.get("[data-test=task][aria-busy]").should("not.exist");
-      cy.findByRole("checkbox", {
-        name: 'Move "Buy milk" to Done',
+      cy.findByRole("button", {
+        name: 'Status of "Buy milk": To do. Change status',
       }).click();
-      cy.findByRole("checkbox", { name: 'Move "Buy milk" to To do' });
+      cy.findByRole("menuitem", { name: "Done" }).click();
+      cy.findByRole("button", {
+        name: 'Status of "Buy milk": Done. Change status',
+      });
       cy.checkA11y();
 
       cy.findByRole("button", { name: 'Edit "Write report"' }).click();

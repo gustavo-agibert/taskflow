@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
+import { toast } from 'sonner'
 import userEvent from '@testing-library/user-event'
 import type { MockLink } from '@apollo/client/testing'
 import { renderApp } from '@/test/render'
@@ -158,22 +159,6 @@ describe('statuses in the list', () => {
     await waitFor(() => expect(main().queryByText('Buy milk')).not.toBeInTheDocument())
   })
 
-  it('hides the checkbox where the move it makes is not allowed', async () => {
-    const noShortcut = defaultStatuses.map((s) =>
-      s.id === DOING ? { ...s, nextStatuses: [{ __typename: 'Status' as const, id: TODO }] } : s,
-    )
-    renderApp('/tasks', [
-      signedIn,
-      statusesMock(noShortcut),
-      countsMock(1, 1),
-      listMock([task('1', 'Buy milk'), task('2', 'Walk dog', DOING)]),
-    ])
-
-    expect(await screen.findByRole('checkbox', { name: 'Move "Buy milk" to Done' })).toBeVisible()
-    await (await loadedMain()).findByText('Walk dog')
-    expect(screen.queryByRole('checkbox', { name: /"Walk dog"/ })).not.toBeInTheDocument()
-  })
-
   it('puts a refused move back and says why', async () => {
     renderApp('/tasks', [
       signedIn,
@@ -195,10 +180,14 @@ describe('statuses in the list', () => {
       },
     ])
 
-    const box = await screen.findByRole('checkbox', { name: 'Move "Buy milk" to Done' })
-    await userEvent.click(box)
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Status of "Buy milk": To do. Change status' }),
+    )
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Done' }))
     expect(await screen.findByText(/Couldn't move the task. Status can't change/)).toBeVisible()
-    expect(screen.getByRole('checkbox', { name: 'Move "Buy milk" to Done' })).not.toBeChecked()
+    expect(
+      await screen.findByRole('button', { name: 'Status of "Buy milk": To do. Change status' }),
+    ).toBeInTheDocument()
   })
 
   it("follows another tab's status changes", async () => {
@@ -235,17 +224,67 @@ describe('managing statuses', () => {
     return dialog
   }
 
-  it('explains what the starred default statuses do', async () => {
+  it('picks where new tasks start among the open statuses only', async () => {
+    const moved = defaultStatuses.map((s) => ({ ...s, isDefault: s.id === DOING }))
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(0),
+      listMock([]),
+      {
+        request: { query: UpdateStatusMutation, variables: { id: DOING, isDefault: true } },
+        result: statusPayload('updateStatus', moved),
+      },
+    ])
+    const dialog = await open()
+
+    const select = dialog.getByRole('combobox', { name: 'New tasks start in' })
+    expect(select).toHaveValue(TODO)
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['To do', 'In progress'])
+    expect(dialog.queryByRole('button', { name: /default/ })).not.toBeInTheDocument()
+
+    await userEvent.selectOptions(select, DOING)
+    await waitFor(() => expect(select).toHaveValue(DOING))
+  })
+
+  it('goes back to the saved starting status when the server refuses the change', async () => {
+    renderApp('/tasks', [
+      signedIn,
+      countsMock(0),
+      listMock([]),
+      {
+        request: { query: UpdateStatusMutation, variables: { id: DOING, isDefault: true } },
+        error: new Error('Failed to fetch'),
+      },
+    ])
+    const dialog = await open()
+    const select = dialog.getByRole('combobox', { name: 'New tasks start in' })
+
+    await userEvent.selectOptions(select, DOING)
+    expect(await screen.findByText(/Failed to fetch|Couldn't|connection/i)).toBeInTheDocument()
+    await waitFor(() => expect(select).toHaveValue(TODO))
+    expect(select).toBeEnabled() // Don't leave the toast for later tests, which check for none.
+    act(() => void toast.dismiss())
+    await waitFor(() => expect(screen.queryByText(/Couldn't save/)).toBeNull())
+  })
+
+  it('keeps the starting status and the only done status', async () => {
     renderApp('/tasks', [signedIn, countsMock(0), listMock([])])
     const dialog = await open()
 
-    expect(dialog.getByText(/new tasks start in the default/)).toBeInTheDocument()
+    expect(dialog.getByRole('combobox', { name: 'Kind of Done' })).toBeDisabled()
+    expect(dialog.getByRole('combobox', { name: 'Kind of Done' })).toHaveAttribute(
+      'title',
+      'Keep at least one done status, so tasks can be finished',
+    )
     expect(
-      dialog.getByRole('button', { name: 'To do is the default open status' }),
-    ).toHaveAttribute('title', 'Default open status')
-    expect(
-      dialog.getByRole('button', { name: 'Make In progress the default open status' }),
-    ).toHaveAttribute('title', 'Make default open status')
+      dialog.getByRole('button', { name: "Done is your only done status and can't be deleted" }),
+    ).toBeDisabled()
+    expect(dialog.getByRole('combobox', { name: 'Kind of To do' })).toBeDisabled()
+    expect(dialog.getByRole('combobox', { name: 'Kind of In progress' })).toBeEnabled()
   })
 
   it('adds a status', async () => {
@@ -322,7 +361,7 @@ describe('managing statuses', () => {
     const dialog = await open()
 
     expect(
-      dialog.getByRole('button', { name: "To do is a default status and can't be deleted" }),
+      dialog.getByRole('button', { name: "To do is where new tasks start and can't be deleted" }),
     ).toBeDisabled()
     await userEvent.click(dialog.getByRole('button', { name: 'Delete In progress' }))
     const ask = within(dialog.getByRole('group', { name: 'Delete In progress' }))

@@ -25,7 +25,7 @@ end
 
 if demo.tasks.none?
   today = Date.current
-  done = demo.default_status(:done)
+  done = demo.statuses.find_by!(name: "Done")
   [
     { title: "Plan the week", priority: :high, due_on: today },
     { title: "Renew passport", description: "Photos, form and fee", priority: :high, due_on: today - 3 },
