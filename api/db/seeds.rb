@@ -6,10 +6,16 @@ return if Rails.env.production? && ENV["SEED_DEMO"].blank?
 demo = User.find_or_create_by!(email_address: "demo@example.com") do |user|
   user.password = user.password_confirmation = "password123"
 end
-# Reviewers should meet the welcome tour: it resets on every seed, and the
-# Docker entrypoint seeds on every container start (SEED_DEMO), so on a
-# free host that sleeps, every wake-up shows it again. Deliberate.
-demo.update!(onboarded_at: nil)
+# The demo account is shared (its password is public): every seed puts it
+# back as it started, tour included. The Docker entrypoint seeds on every
+# container start (SEED_DEMO), so on a free host that sleeps, every wake-up
+# gives reviewers a clean demo and the welcome tour again. Deliberate.
+demo.transaction do
+  demo.tasks.delete_all
+  demo.statuses.destroy_all # transitions go with them
+  Status.create_defaults_for!(demo)
+  demo.update!(onboarded_at: nil, sort_mode: :newest)
+end
 
 if demo.tasks.none?
   today = Date.current

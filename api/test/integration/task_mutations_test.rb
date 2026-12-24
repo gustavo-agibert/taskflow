@@ -29,6 +29,29 @@ class TaskMutationsTest < ActionDispatch::IntegrationTest
     assert_equal [ { "path" => [ "title" ], "message" => "Title can't be blank" } ], result["errors"]
   end
 
+  test "createTask stops at the per-user cap, counting only tasks not deleted" do
+    user = users(:one)
+    now = Time.current
+    filler = (Task::MAX_PER_USER - user.tasks.kept.count).times.map do |i|
+      { user_id: user.id, status_id: user.default_status(:open).id, title: "Filler #{i}", position: 1000 + i, priority: 1, created_at: now, updated_at: now }
+    end
+    Task.insert_all(filler)
+
+    result = run_mutation("createTask", { title: "String!" }, { title: "One too many" })
+    assert_nil result["task"]
+    assert_equal "You can have up to 1,000 tasks. Delete some to add more.", result["errors"].first["message"]
+
+    user.tasks.kept.first.update_columns(discarded_at: Time.current)
+    assert_empty run_mutation("createTask", { title: "String!" }, { title: "Fits now" })["errors"]
+  end
+
+  test "createTask is rate limited per account" do
+    Mutations::CreateTask::CREATES_PER_HOUR.times { |i| run_mutation("createTask", { title: "String!" }, { title: "T#{i}" }) }
+
+    body = run_mutation("createTask", { title: "String!" }, { title: "One more" })
+    assert_equal "RATE_LIMITED", body.dig("errors", 0, "extensions", "code")
+  end
+
   test "updateTask changes only the given fields and clears explicit nulls" do
     task = tasks(:groceries)
     result = run_mutation("updateTask", { id: "ID!", title: "String", dueOn: "ISO8601Date" },

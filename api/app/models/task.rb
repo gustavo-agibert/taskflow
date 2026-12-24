@@ -2,6 +2,9 @@ class Task < ApplicationRecord
   include Discardable
 
   SEARCH_MAX_LENGTH = 200
+  # Per user, not counting deleted ones: plenty for a task list, and a bound
+  # on what one account (the public demo included) can store.
+  MAX_PER_USER = 1_000
 
   # One sort key of a keyset ordering. `sql` must be non-null (NULLs are
   # mapped with COALESCE), so keyset comparisons stay simple and correct.
@@ -64,8 +67,14 @@ class Task < ApplicationRecord
   # New tasks go to the top of the manual order. The owner row is locked
   # (as in Tasks::Move) so concurrent creates can't take the same slot.
   # Positions may go negative over time; only their order matters.
+  # The cap is checked here too, under the lock, so concurrent creates
+  # can't both slip past it.
   before_create do
     user.lock!
+    if user.tasks.kept.count >= MAX_PER_USER
+      errors.add(:base, "You can have up to #{MAX_PER_USER.to_fs(:delimited)} tasks. Delete some to add more.")
+      throw :abort
+    end
     self.position ||= top_position
   end
 
