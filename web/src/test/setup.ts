@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom/vitest'
+import { resetCollapsed } from '@/features/tasks/boardColumns'
 import { resetEditing } from '@/features/tasks/editing'
 import { resetShiftedClick } from '@/features/tasks/shiftedClick'
 
@@ -19,4 +20,5 @@ window.matchMedia ??= (query: string) =>
 afterEach(() => {
   resetShiftedClick()
   resetEditing()
+  resetCollapsed()
 })

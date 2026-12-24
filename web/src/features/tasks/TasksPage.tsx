@@ -1,7 +1,8 @@
-import { KeyboardIcon, Settings2Icon } from 'lucide-react'
+import { KanbanIcon, KeyboardIcon, ListIcon, Settings2Icon } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { ThemeMenu } from '@/components/ThemeMenu'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { useSession, useSignOut } from '@/features/auth/useSession'
 import { LiveIndicator } from './components/LiveIndicator'
 import { LiveSync } from './components/LiveSync'
@@ -10,6 +11,7 @@ import { NewTaskForm } from './components/NewTaskForm'
 import { SearchBox } from './components/SearchBox'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { SortSelect } from './components/SortSelect'
+import { TaskBoard } from './components/TaskBoard'
 import { TaskFilters } from './components/TaskFilters'
 import { TaskList } from './components/TaskList'
 import { useListParams } from './useListParams'
@@ -27,15 +29,23 @@ export function TasksPage() {
 function TasksPageContent() {
   const { user } = useSession()
   const [signOut, { loading }] = useSignOut()
-  const { statusId: requested, search, setSearch } = useListParams()
+  const { statusId: requested, search, view, setSearch, setView } = useListParams()
+  const board = view === 'board'
   const book = useStatuses()
   // An id that isn't one of the user's statuses (an old link, a status
   // deleted elsewhere) shows everything, once the statuses are known.
   const current = requested && book.loaded && !book.byId.has(requested) ? null : requested
   const [helpOpen, setHelpOpen] = useState(false)
   const [statusesOpen, setStatusesOpen] = useState(false)
-  const filters = useMemo(() => [null, ...book.statuses.map((s) => s.id)], [book.statuses])
-  useShortcuts({ onHelp: useCallback(() => setHelpOpen(true), []), filters })
+  const filters = useMemo(
+    () => (board ? [] : [null, ...book.statuses.map((s) => s.id)]),
+    [board, book.statuses],
+  )
+  useShortcuts({
+    onHelp: useCallback(() => setHelpOpen(true), []),
+    onToggleView: useCallback(() => setView(board ? 'list' : 'board'), [board, setView]),
+    filters,
+  })
 
   if (!user) return null // RequireAuth guarantees a user; this narrows the type
 
@@ -45,7 +55,12 @@ function TasksPageContent() {
       <ShortcutsDialog open={helpOpen} onOpenChange={setHelpOpen} />
       <ManageStatusesDialog open={statusesOpen} onOpenChange={setStatusesOpen} book={book} />
       <header className="border-b">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
+        <div
+          className={cn(
+            'mx-auto flex items-center justify-between gap-3 px-4 py-3',
+            board ? 'max-w-7xl' : 'max-w-3xl',
+          )}
+        >
           <span className="font-semibold tracking-tight">TaskFlow</span>
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <LiveIndicator />
@@ -69,13 +84,46 @@ function TasksPageContent() {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
-        <h1 className="text-2xl font-semibold tracking-tight">Tasks</h1>
+      <main className={cn('mx-auto space-y-6 px-4 py-8', board ? 'max-w-7xl' : 'max-w-3xl')}>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">Tasks</h1>
+          <div
+            role="group"
+            aria-label="View"
+            aria-keyshortcuts="b"
+            className="bg-muted inline-flex rounded-lg p-1"
+          >
+            {(
+              [
+                ['list', 'List', ListIcon],
+                ['board', 'Board', KanbanIcon],
+              ] as const
+            ).map(([value, label, Icon]) => (
+              <Button
+                key={value}
+                variant="ghost"
+                size="sm"
+                aria-pressed={view === value}
+                onClick={() => setView(value)}
+                className={cn(view === value && 'bg-background hover:bg-background shadow-sm')}
+              >
+                <Icon aria-hidden />
+                {label}
+              </Button>
+            ))}
+          </div>
+        </div>
         <NewTaskForm />
         {/* Tabs get a row of their own: there is one per status. */}
         <div className="flex flex-col gap-3">
           <div className="flex min-w-0 items-center gap-1">
-            <TaskFilters current={current} search={search} book={book} />
+            {board ? (
+              <p className="text-muted-foreground text-sm">
+                Drag a card by its handle to another column, or use its status menu.
+              </p>
+            ) : (
+              <TaskFilters current={current} search={search} book={book} />
+            )}
             <Button
               variant="ghost"
               size="icon"
@@ -92,13 +140,14 @@ function TasksPageContent() {
         </div>
         {/* The sort comes from the saved preference, but is passed explicitly
             so each sort has its own cached list (see createCache). */}
-        {requested && book.error && !book.loaded ? (
-          <div role="alert" className="rounded-lg border px-6 py-10 text-center">
-            <p className="font-medium">Couldn't load your statuses</p>
-            <Button variant="outline" className="mt-4" onClick={book.retry}>
-              Try again
-            </Button>
-          </div>
+        {board ? (
+          book.error && !book.loaded ? (
+            <StatusesError retry={book.retry} />
+          ) : (
+            <TaskBoard search={search} sort={user.sortMode} />
+          )
+        ) : requested && book.error && !book.loaded ? (
+          <StatusesError retry={book.retry} />
         ) : (
           (!requested || book.loaded) && (
             <TaskList
@@ -110,6 +159,17 @@ function TasksPageContent() {
           )
         )}
       </main>
+    </div>
+  )
+}
+
+function StatusesError({ retry }: { retry: () => void }) {
+  return (
+    <div role="alert" className="rounded-lg border px-6 py-10 text-center">
+      <p className="font-medium">Couldn't load your statuses</p>
+      <Button variant="outline" className="mt-4" onClick={retry}>
+        Try again
+      </Button>
     </div>
   )
 }

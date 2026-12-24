@@ -5,14 +5,16 @@ A full-stack task list: a **Ruby on Rails 8** GraphQL API and a **React 19** sin
 ## Features
 
 - **Tasks:**
-  - create, edit inline, complete or reopen, delete with **undo** (soft delete);
+  - create (with an optional description), edit inline, complete or reopen, delete with **undo** (soft delete);
   - each task has a title, description, priority and due date, and is flagged when overdue.
-- **Filters:** all / pending / completed, each with a live count, plus **search**. The view lives in the URL, so it can be bookmarked and the back button works.
+- **Custom statuses** per user (To do, In progress and Done to start), each open or done, with the **moves allowed between them**. Add, rename, recolour, reorder or delete them; the API enforces the moves.
+- **Filters:** a tab per status, each with a live count, plus **search**. The view lives in the URL, so it can be bookmarked and the back button works.
+- **Board view:** a column per status. Drag cards between columns with a mouse, touch or the keyboard; columns a card may not move to dim and refuse the drop. Done columns start collapsed so they don't grow without end. Cards keep the column's sort; manual reordering stays in the list view.
 - **Sorting:** a per-user preference. Newest, due date or priority, or **your own order** by drag and drop. Reordering works with a mouse, touch, or the keyboard.
 - **Infinite scroll** over keyset-paginated pages. Pages stay stable while the list changes.
 - **Live sync:** a change in one tab or device shows up in the others without a reload. A header indicator shows when live updates are flowing.
 - **Accounts:** open sign-up, then sign-in. Cookie sessions are stored server-side and can be revoked.
-- **Keyboard shortcuts** (`n`, `/`, `1` `2` `3`, `?`). They can be turned off.
+- **Keyboard shortcuts** (`n`, `/`, `1`–`9`, `b`, `?`). They can be turned off.
 - **Dark mode**, following the OS or set per browser, with no flash on load.
 - **Mobile layout.** Every screen is checked against WCAG 2.1 AA with axe, in both themes.
 - **Operations:**
