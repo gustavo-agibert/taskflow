@@ -229,36 +229,6 @@ export const UpdateTaskMutation = graphql(`
   }
 `)
 
-export const CompleteTaskMutation = graphql(`
-  mutation CompleteTask($id: ID!) {
-    completeTask(id: $id) {
-      __typename
-      task {
-        ...TaskFields
-      }
-      errors {
-        path
-        message
-      }
-    }
-  }
-`)
-
-export const ReopenTaskMutation = graphql(`
-  mutation ReopenTask($id: ID!) {
-    reopenTask(id: $id) {
-      __typename
-      task {
-        ...TaskFields
-      }
-      errors {
-        path
-        message
-      }
-    }
-  }
-`)
-
 export const DeleteTaskMutation = graphql(`
   mutation DeleteTask($id: ID!) {
     deleteTask(id: $id) {

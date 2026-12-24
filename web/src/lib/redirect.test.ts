@@ -2,7 +2,7 @@ import { safeRedirectPath } from './redirect'
 
 describe('safeRedirectPath', () => {
   it.each([
-    ['/tasks?status=pending', '/tasks?status=pending'],
+    ['/tasks?status=S-doing', '/tasks?status=S-doing'],
     ['//evil.example', '/tasks'],
     ['https://evil.example', '/tasks'],
     ['javascript:alert(1)', '/tasks'],

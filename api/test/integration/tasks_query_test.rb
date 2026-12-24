@@ -2,8 +2,8 @@ require "test_helper"
 
 class TasksQueryTest < ActionDispatch::IntegrationTest
   TASKS = <<~GQL
-    query($status: TaskStatus, $search: String, $sort: SortMode, $first: Int, $after: String) {
-      tasks(status: $status, search: $search, sort: $sort, first: $first, after: $after) {
+    query($statusId: ID, $search: String, $sort: SortMode, $first: Int, $after: String) {
+      tasks(statusId: $statusId, search: $search, sort: $sort, first: $first, after: $after) {
         nodes { id title completed overdue priority dueOn }
         pageInfo { hasNextPage endCursor }
       }
@@ -22,11 +22,6 @@ class TasksQueryTest < ActionDispatch::IntegrationTest
     assert_equal 3, titles.size
     assert_not_includes titles, "Someone else's secret task"
     assert_not_includes titles, "Deleted a moment ago"
-  end
-
-  test "filters by status" do
-    assert_equal [ "Book dentist appointment" ], titles(status: "COMPLETED")
-    assert_equal 2, titles(status: "PENDING").size
   end
 
   test "searches title and description without leaking other users' matches" do
@@ -78,25 +73,18 @@ class TasksQueryTest < ActionDispatch::IntegrationTest
     assert_equal 100, body.dig("data", "tasks", "nodes").size
   end
 
-  test "counts tasks per status, honoring search" do
-    counts = graphql("{ taskCounts { total pending completed } }").dig("data", "taskCounts")
-    assert_equal({ "total" => 3, "pending" => 2, "completed" => 1 }, counts)
-
-    counts = graphql('{ taskCounts(search: "dentist") { total pending completed } }').dig("data", "taskCounts")
-    assert_equal({ "total" => 1, "pending" => 0, "completed" => 1 }, counts)
-  end
-
   # The reason for keyset cursors: with offset cursors, completing a task
   # between page loads would shift the list and silently skip a task.
   test "pages stay correct when the list changes between page loads" do
-    first = graphql(TASKS, variables: { status: "PENDING", sort: "MANUAL", first: 1 }).dig("data", "tasks")
+    todo = gid(statuses(:one_todo))
+    first = graphql(TASKS, variables: { statusId: todo, sort: "MANUAL", first: 1 }).dig("data", "tasks")
     assert_equal [ "Buy groceries" ], first["nodes"].map { _1["title"] }
 
-    tasks(:groceries).complete!                    # leaves the PENDING list
+    tasks(:groceries).complete!                    # leaves the To do list
     users(:one).tasks.create!(title: "Brand new")  # lands at the top
 
     assert_equal [ "Write quarterly report" ],
-                 titles(status: "PENDING", sort: "MANUAL", first: 5, after: first.dig("pageInfo", "endCursor"))
+                 titles(statusId: todo, sort: "MANUAL", first: 5, after: first.dig("pageInfo", "endCursor"))
   end
 
   test "keyset pagination walks every sort order without gaps or duplicates" do

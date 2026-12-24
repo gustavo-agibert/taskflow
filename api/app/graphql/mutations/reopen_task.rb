@@ -3,6 +3,7 @@
 module Mutations
   # Unticking the checkbox: back to the user's default open status.
   class ReopenTask < TaskMutation
+    description "Moves a done task back to the user's default open status (no-op if it is open)."
     argument :id, ID, required: true
 
     def resolve(id:)

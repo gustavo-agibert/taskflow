@@ -189,14 +189,14 @@ describe('sign in', () => {
   })
 
   it('returns to the page the user was originally going to', async () => {
-    const { router } = renderApp('/tasks?status=pending', [
+    const { router } = renderApp('/tasks?status=S-doing', [
       signedOut,
       signInWith({ user, errors: [] }),
     ])
     await submit()
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/tasks'))
-    expect(router.state.location.search).toBe('?status=pending')
+    expect(router.state.location.search).toBe('?status=S-doing')
   })
 
   it('ignores a redirect target that leaves the app', async () => {

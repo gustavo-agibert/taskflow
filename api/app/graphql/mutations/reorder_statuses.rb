@@ -13,9 +13,13 @@ module Mutations
           throw :failed, failure("ids", "List every status exactly once")
         end
 
-        # One UPDATE; ids are known integers by now.
-        cases = raw.each_with_index.map { |id, position| "WHEN #{Integer(id)} THEN #{position}" }.join(" ")
-        current_user.statuses.unscope(:order).update_all(Arel.sql("position = CASE id #{cases} END"))
+        # One UPDATE, built with Arel so no SQL string is assembled:
+        #   UPDATE statuses SET position = CASE statuses.id WHEN 7 THEN 0 WHEN 3 THEN 1 … END
+        #   WHERE statuses.user_id = …
+        order = raw.each_with_index.reduce(Arel::Nodes::Case.new(Status.arel_table[:id])) do |node, (id, position)|
+          node.when(Integer(id)).then(position)
+        end
+        current_user.statuses.unscope(:order).update_all(position: order)
         success
       end
     end

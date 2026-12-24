@@ -1,7 +1,6 @@
 class Task < ApplicationRecord
   include Discardable
 
-  STATUSES = %w[all pending completed].freeze
   SEARCH_MAX_LENGTH = 200
 
   # One sort key of a keyset ordering. `sql` must be non-null (NULLs are
@@ -69,18 +68,6 @@ class Task < ApplicationRecord
     user.lock!
     self.position ||= top_position
   end
-
-  scope :pending, -> { where(completed_at: nil) }
-  scope :completed, -> { where.not(completed_at: nil) }
-
-  scope :with_status, ->(status) {
-    case status.to_s
-    when "pending" then pending
-    when "completed" then completed
-    when "all" then all
-    else raise ArgumentError, "Unknown status: #{status}"
-    end
-  }
 
   scope :in_status, ->(status) { status ? where(status: status) : all }
 
